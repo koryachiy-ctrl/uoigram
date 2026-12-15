@@ -174,19 +174,22 @@ fun ChatListScreen(
                         contentPadding = PaddingValues(bottom = 96.dp)
                     ) {
                         items(filtered, key = { it.id }) { chat ->
-                            ListItem(
+                            Row(
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .animateItem()
-                                    .clickable { onOpenChat(chat.id) },
-                                leadingContent = {
-                                    AvatarView(
-                                        title = chat.title,
-                                        avatarPath = chat.avatarPath,
-                                        size = 50.dp,
-                                        isBot = chat.isBot
-                                    )
-                                },
-                                headlineContent = {
+                                    .clickable { onOpenChat(chat.id) }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AvatarView(
+                                    title = chat.title,
+                                    avatarPath = chat.avatarPath,
+                                    size = 44.dp,
+                                    isBot = chat.isBot
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -194,7 +197,7 @@ fun ChatListScreen(
                                     ) {
                                         Text(
                                             text = chat.title,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -207,8 +210,6 @@ fun ChatListScreen(
                                             )
                                         }
                                     }
-                                },
-                                supportingContent = {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -216,7 +217,7 @@ fun ChatListScreen(
                                     ) {
                                         Text(
                                             text = chat.lastMessageText,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -229,7 +230,7 @@ fun ChatListScreen(
                                         }
                                     }
                                 }
-                            )
+                            }
                         }
                     }
                 }

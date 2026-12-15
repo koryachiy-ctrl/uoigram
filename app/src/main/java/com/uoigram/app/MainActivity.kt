@@ -95,7 +95,7 @@ private fun UoigramNavRoot(app: UoigramApp) {
     }
 
     val navController = rememberNavController()
-    val animDuration = 320
+    val animDuration = 180
 
     NavHost(
         navController = navController,
@@ -106,16 +106,16 @@ private fun UoigramNavRoot(app: UoigramApp) {
                 scaleIn(initialScale = 0.96f, animationSpec = tween(animDuration, easing = FastOutSlowInEasing))
         },
         exitTransition = {
-            fadeOut(tween(240, easing = FastOutSlowInEasing)) +
-                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 8 }
+            fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -it / 8 }
         },
         popEnterTransition = {
             fadeIn(tween(animDuration, easing = FastOutSlowInEasing)) +
                 slideInHorizontally(tween(animDuration, easing = FastOutSlowInEasing)) { -it / 6 }
         },
         popExitTransition = {
-            fadeOut(tween(240, easing = FastOutSlowInEasing)) +
-                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 6 }
+            fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { it / 6 }
         }
     ) {
         composable("hub") {

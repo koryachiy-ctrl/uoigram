@@ -328,13 +328,18 @@ class TdAccountClient(
         return null
     }
 
-    suspend fun getChatHistory(chatId: Long, fromMessageId: Long = 0L, limit: Int = 50): List<TdMessageItem> {
+    suspend fun getChatHistory(
+        chatId: Long,
+        fromMessageId: Long = 0L,
+        limit: Int = 50,
+        onlyLocal: Boolean = false
+    ): List<TdMessageItem> {
         val fn = TdApi.GetChatHistory().apply {
             this.chatId = chatId
             this.fromMessageId = fromMessageId
             this.offset = 0
             this.limit = limit
-            this.onlyLocal = false
+            this.onlyLocal = onlyLocal
         }
         val res = sendSuspend(fn)
         if (res is TdApi.Messages) {

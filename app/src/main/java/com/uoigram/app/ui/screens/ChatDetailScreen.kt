@@ -151,11 +151,21 @@ fun ChatDetailScreen(
 
     LaunchedEffect(client.accountId, chatId) {
         messages.clear()
-        pinnedMessage = client.getPinnedMessage(chatId)
-        val history = client.getChatHistory(chatId, limit = 50)
-        messages.addAll(history)
-        if (messages.isNotEmpty()) {
+        val localHistory = client.getChatHistory(chatId, limit = 30, onlyLocal = true)
+        if (localHistory.isNotEmpty()) {
+            messages.addAll(localHistory)
             listState.scrollToItem(messages.lastIndex)
+        }
+        launch {
+            pinnedMessage = client.getPinnedMessage(chatId)
+        }
+        launch {
+            val remoteHistory = client.getChatHistory(chatId, limit = 50, onlyLocal = false)
+            if (remoteHistory.isNotEmpty()) {
+                messages.clear()
+                messages.addAll(remoteHistory)
+                listState.scrollToItem(messages.lastIndex)
+            }
         }
         client.updates.collect { update ->
             when (update) {
