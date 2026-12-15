@@ -41,6 +41,8 @@ data class TdChatSummary(
     val avatarPath: String?,
     val isBot: Boolean,
     val isPrivate: Boolean,
+    val isChannel: Boolean,
+    val isGroup: Boolean,
     val userId: Long?,
     val username: String?
 )
@@ -367,6 +369,30 @@ class TdAccountClient(
         return res is TdApi.Message
     }
 
+    suspend fun sendPhotoFile(chatId: Long, localPath: String): Boolean {
+        val content = TdApi.InputMessagePhoto().apply {
+            this.photo = TdApi.InputFileLocal(localPath)
+        }
+        val fn = TdApi.SendMessage().apply {
+            this.chatId = chatId
+            this.inputMessageContent = content
+        }
+        val res = sendSuspend(fn)
+        return res is TdApi.Message
+    }
+
+    suspend fun sendDocumentFile(chatId: Long, localPath: String): Boolean {
+        val content = TdApi.InputMessageDocument().apply {
+            this.document = TdApi.InputFileLocal(localPath)
+        }
+        val fn = TdApi.SendMessage().apply {
+            this.chatId = chatId
+            this.inputMessageContent = content
+        }
+        val res = sendSuspend(fn)
+        return res is TdApi.Message
+    }
+
     suspend fun sendSticker(chatId: Long, item: TdStickerItem): Boolean {
         val inputSticker = TdApi.InputSticker().apply {
             this.sticker = TdApi.InputFileId(item.fileId)
@@ -386,14 +412,12 @@ class TdAccountClient(
     suspend fun loadStickerSets(): List<TdStickerSetSummary> {
         val result = mutableListOf<TdStickerSetSummary>()
 
-        // Недавние стикеры
         val recentRes = sendSuspend(TdApi.GetRecentStickers(false))
         if (recentRes is TdApi.Stickers && recentRes.stickers.isNotEmpty()) {
             val items = recentRes.stickers.map { st -> toStickerItem(st) }
             result.add(TdStickerSetSummary(id = -1L, title = "Недавние", stickers = items))
         }
 
-        // Все установленные наборы стикеров (без ограничений)
         val setsRes = sendSuspend(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular()))
         if (setsRes is TdApi.StickerSets) {
             setsRes.sets.forEach { info ->
@@ -530,9 +554,11 @@ class TdAccountClient(
         val userId = (type as? TdApi.ChatTypePrivate)?.userId
         val user = userId?.let { usersMap[it] }
         val isBot = user?.type is TdApi.UserTypeBot
-        val username = user?.usernames?.activeUsernames?.firstOrNull()
+        val isChannel = type is TdApi.ChatTypeSupergroup && type.isChannel
+        val isGroup = type is TdApi.ChatTypeBasicGroup || (type is TdApi.ChatTypeSupergroup && !type.isChannel)
         val avatarId = chat.photo?.small?.id ?: 0
         val avatarPath = filePathsMap[avatarId] ?: chat.photo?.small?.local?.path?.ifBlank { null }
+        val username = user?.usernames?.activeUsernames?.firstOrNull()
         return TdChatSummary(
             id = chat.id,
             title = chat.title.ifBlank { "Без названия" },
@@ -542,6 +568,8 @@ class TdAccountClient(
             avatarPath = avatarPath,
             isBot = isBot,
             isPrivate = type is TdApi.ChatTypePrivate,
+            isChannel = isChannel,
+            isGroup = isGroup,
             userId = userId,
             username = username
         )

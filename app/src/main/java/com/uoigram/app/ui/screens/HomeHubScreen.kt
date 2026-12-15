@@ -1,8 +1,12 @@
 package com.uoigram.app.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,8 +18,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -26,10 +33,11 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,71 +46,100 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.uoigram.app.data.AccountMeta
 import com.uoigram.app.data.BotBinding
 import com.uoigram.app.data.SpecialChatConfig
+import com.uoigram.app.tdlib.TdChatSummary
 import com.uoigram.app.tdlib.TelegramManager
 import com.uoigram.app.ui.components.AvatarView
 import com.uoigram.app.ui.components.BotWithAccountAvatar
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeHubScreen(
     activeAccount: AccountMeta?,
     accountMetas: Map<String, AccountMeta>,
+    chats: List<TdChatSummary>,
     botBindings: List<BotBinding>,
     specialChat: SpecialChatConfig?,
     onOpenBotChat: (accountId: String, chatId: Long) -> Unit,
     onOpenAllChats: () -> Unit,
     onOpenSpecialChat: (accountId: String, chatId: Long) -> Unit,
+    onOpenChat: (chatId: Long) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val greeting = remember { TelegramManager.getMoscowGreeting() }
     val enabledBots = remember(botBindings) { botBindings.filter { it.enabled } }
     var showBotsSheet by remember { mutableStateOf(false) }
 
+    // Плавное появление текста и аватарки
+    val textAlpha = remember { Animatable(0f) }
+    val textScale = remember { Animatable(0.92f) }
+
+    // Рандомные стартовые смещения для 3 кружков
+    val randomStarts = remember {
+        listOf(
+            Pair(Random.nextInt(-320, -140).toFloat(), Random.nextInt(-180, 180).toFloat()),
+            Pair(Random.nextInt(-120, 120).toFloat(), Random.nextInt(160, 340).toFloat()),
+            Pair(Random.nextInt(140, 320).toFloat(), Random.nextInt(-180, 180).toFloat())
+        )
+    }
+    val c1x = remember { Animatable(randomStarts[0].first) }
+    val c1y = remember { Animatable(randomStarts[0].second) }
+    val c2x = remember { Animatable(randomStarts[1].first) }
+    val c2y = remember { Animatable(randomStarts[1].second) }
+    val c3x = remember { Animatable(randomStarts[2].first) }
+    val c3y = remember { Animatable(randomStarts[2].second) }
+
+    LaunchedEffect(Unit) {
+        launch { textAlpha.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
+        launch { textScale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow)) }
+        val sp = spring<Float>(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow)
+        launch { c1x.animateTo(0f, sp) }
+        launch { c1y.animateTo(0f, sp) }
+        launch { c2x.animateTo(0f, sp) }
+        launch { c2y.animateTo(0f, sp) }
+        launch { c3x.animateTo(0f, sp) }
+        launch { c3y.animateTo(0f, sp) }
+    }
+
+    val nowSeconds = remember(chats) { (System.currentTimeMillis() / 1000L).toInt() }
+    val lastHourChats = remember(chats, nowSeconds) {
+        val recent = chats.filter { it.lastMessageTimestamp > 0 && (nowSeconds - it.lastMessageTimestamp) <= 3600 }
+        recent.ifEmpty { chats.take(6) }
+    }
+
     Scaffold(
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "uoigram",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "$greeting${if (activeAccount != null) ", ${activeAccount.displayName}" else ""}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
+            TopAppBar(
+                title = {},
                 actions = {
-                    if (activeAccount != null) {
-                        AvatarView(
-                            title = activeAccount.displayName,
-                            avatarPath = activeAccount.avatarPath,
-                            size = 36.dp,
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .clickable { onOpenSettings() }
-                        )
-                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Настройки")
                     }
@@ -114,80 +151,216 @@ fun HomeHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Большая аватарка и текст приветствия по середине
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .alpha(textAlpha.value)
+                    .scale(textScale.value)
+                    .padding(top = 4.dp, bottom = 22.dp)
             ) {
-                Text(
-                    text = "Быстрый вход",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                AvatarView(
+                    title = activeAccount?.displayName ?: "uoigram",
+                    avatarPath = activeAccount?.avatarPath,
+                    size = 92.dp
                 )
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    // Кружок 1: Боты
-                    QuickCircleItem(
-                        label = "Боты",
-                        sublabel = if (enabledBots.isNotEmpty()) "${enabledBots.size}" else null,
-                        icon = Icons.Rounded.SmartToy,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        onClick = {
-                            if (enabledBots.size == 1) {
-                                val b = enabledBots.first()
-                                onOpenBotChat(b.accountId, b.chatId)
-                            } else {
-                                showBotsSheet = true
-                            }
-                        }
-                    )
-
-                    // Кружок 2: Обычные чаты (иконка человека)
-                    QuickCircleItem(
-                        label = "Чаты",
-                        sublabel = null,
-                        icon = Icons.Rounded.Person,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onClick = onOpenAllChats
-                    )
-
-                    // Кружок 3: Особенный чат (иконка звезды)
-                    QuickCircleItem(
-                        label = specialChat?.title ?: "Особенный",
-                        sublabel = null,
-                        icon = Icons.Rounded.Star,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = {
-                            if (specialChat != null) {
-                                onOpenSpecialChat(specialChat.accountId, specialChat.chatId)
-                            } else {
-                                onOpenSettings()
-                            }
-                        }
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+                if (activeAccount != null) {
+                    Text(
+                        text = activeAccount.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
 
-            Text(
-                text = "uoigram 1.0.0 beta",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // 3 кружка без названий снизу: слева Боты, по центру жёлтое Избранное, справа Обычные чаты
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QuickCircleButton(
+                    icon = Icons.Rounded.SmartToy,
+                    contentDescription = "Боты",
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.offset { IntOffset(c1x.value.roundToInt(), c1y.value.roundToInt()) },
+                    onClick = {
+                        if (enabledBots.size == 1) {
+                            val b = enabledBots.first()
+                            onOpenBotChat(b.accountId, b.chatId)
+                        } else {
+                            showBotsSheet = true
+                        }
+                    }
+                )
+
+                // Жёлтый кружок Избранное / Особенный чат
+                QuickCircleButton(
+                    icon = Icons.Rounded.Star,
+                    contentDescription = "Избранное",
+                    containerColor = Color(0xFFFFD54F),
+                    contentColor = Color(0xFF3E2723),
+                    modifier = Modifier.offset { IntOffset(c2x.value.roundToInt(), c2y.value.roundToInt()) },
+                    onClick = {
+                        if (specialChat != null) {
+                            onOpenSpecialChat(specialChat.accountId, specialChat.chatId)
+                        } else {
+                            onOpenSettings()
+                        }
+                    }
+                )
+
+                QuickCircleButton(
+                    icon = Icons.Rounded.Person,
+                    contentDescription = "Обычные чаты",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.offset { IntOffset(c3x.value.roundToInt(), c3y.value.roundToInt()) },
+                    onClick = onOpenAllChats
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Большая плашка: кто писал за последний час (ТГК / Группа / Личный чат + жёлтая подсветка избранного)
+            ElevatedCard(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = "Писали за последний час",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (lastHourChats.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Пока нет новых сообщений",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(lastHourChats, key = { it.id }) { chat ->
+                                val isFavorite = specialChat?.chatId == chat.id
+                                val chatTypeLabel = when {
+                                    chat.isChannel -> "ТГК"
+                                    chat.isGroup -> "Группа"
+                                    chat.isBot -> "Бот"
+                                    else -> "Личный чат"
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = if (isFavorite) {
+                                        Color(0xFFFFD54F).copy(alpha = 0.28f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
+                                    },
+                                    border = if (isFavorite) {
+                                        BorderStroke(1.5.dp, Color(0xFFFBC02D))
+                                    } else null,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .clickable { onOpenChat(chat.id) }
+                                ) {
+                                    ListItem(
+                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                        leadingContent = {
+                                            AvatarView(
+                                                title = chat.title,
+                                                avatarPath = chat.avatarPath,
+                                                size = 44.dp,
+                                                isBot = chat.isBot
+                                            )
+                                        },
+                                        headlineContent = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = chat.title,
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (isFavorite) Color(0xFFFFD54F)
+                                                    else MaterialTheme.colorScheme.secondaryContainer
+                                                ) {
+                                                    Text(
+                                                        text = chatTypeLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isFavorite) Color(0xFF3E2723)
+                                                        else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                text = chat.lastMessageText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        trailingContent = {
+                                            if (chat.lastMessageTimestamp > 0) {
+                                                Text(
+                                                    text = formatTimeShort(chat.lastMessageTimestamp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -232,16 +405,18 @@ fun HomeHubScreen(
                     )
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.heightIn(max = 360.dp)
                     ) {
                         items(enabledBots, key = { it.id }) { bot ->
                             val linkedAcc = accountMetas[bot.accountId]
                             val isOtherAccount = activeAccount?.accountId != bot.accountId
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
                                     .clickable {
                                         showBotsSheet = false
                                         onOpenBotChat(bot.accountId, bot.chatId)
@@ -290,18 +465,18 @@ fun HomeHubScreen(
 }
 
 @Composable
-private fun QuickCircleItem(
-    label: String,
-    sublabel: String?,
+private fun QuickCircleButton(
     icon: ImageVector,
+    contentDescription: String,
     containerColor: Color,
     contentColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.90f else 1f,
+        targetValue = if (isPressed) 0.88f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -309,51 +484,33 @@ private fun QuickCircleItem(
         label = "circleScale"
     )
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .size(82.dp)
             .scale(scale)
+            .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 6.dp)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = containerColor,
-            tonalElevation = 4.dp,
-            shadowElevation = 4.dp,
-            modifier = Modifier.size(86.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = contentColor,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-
-        if (sublabel != null) {
-            Text(
-                text = sublabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(34.dp)
             )
         }
     }
+}
+
+private fun formatTimeShort(unixSeconds: Int): String {
+    val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
+    return sdf.format(Date(unixSeconds.toLong() * 1000L))
 }

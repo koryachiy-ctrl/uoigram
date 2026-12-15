@@ -122,6 +122,7 @@ private fun UoigramNavRoot(app: UoigramApp) {
             HomeHubScreen(
                 activeAccount = accountMetas[activeAccountId],
                 accountMetas = accountMetas,
+                chats = chats,
                 botBindings = botBindings,
                 specialChat = specialChat,
                 onOpenBotChat = { accId, chatId ->
@@ -137,6 +138,9 @@ private fun UoigramNavRoot(app: UoigramApp) {
                     if (accId != activeAccountId) {
                         manager.switchAccount(accId)
                     }
+                    navController.navigate("chat/$chatId")
+                },
+                onOpenChat = { chatId ->
                     navController.navigate("chat/$chatId")
                 },
                 onOpenSettings = {

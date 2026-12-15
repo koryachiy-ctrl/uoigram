@@ -1,9 +1,16 @@
 package com.uoigram.app.ui.screens
 
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +33,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.PushPin
@@ -44,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,7 +76,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +104,7 @@ fun ChatDetailScreen(
     chatId: Long,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<TdMessageItem>() }
     val filePaths by client.filePaths.collectAsState()
@@ -107,6 +120,34 @@ fun ChatDetailScreen(
     var loadingStickers by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+
+    // 1 нажатие: проводник (любой файл)
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val path = copyUriToCache(context, uri)
+                if (path != null) {
+                    client.sendDocumentFile(chatId, path)
+                }
+            }
+        }
+    }
+
+    // 2 нажатия: галерея (фотография)
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val path = copyUriToCache(context, uri)
+                if (path != null) {
+                    client.sendPhotoFile(chatId, path)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(client.accountId, chatId) {
         messages.clear()
@@ -179,12 +220,16 @@ fun ChatDetailScreen(
                 .padding(innerPadding)
                 .imePadding()
         ) {
-            // Закреплённое сообщение (ТГК, группы, личные чаты)
+            // Закреплённое сообщение — прозрачная таблетка без размытия
             pinnedMessage?.let { pinned ->
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(50))
                         .clickable {
                             val idx = messages.indexOfFirst { it.id == pinned.id }
                             if (idx >= 0) {
@@ -195,30 +240,23 @@ fun ChatDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.PushPin,
                             contentDescription = "Закреплено",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Закреплённое сообщение",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = pinned.text.ifBlank { "📷 Изображение" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = pinned.text.ifBlank { "📷 Изображение" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -273,13 +311,17 @@ fun ChatDetailScreen(
 
             if (replyTo != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -308,53 +350,88 @@ fun ChatDetailScreen(
                 }
             }
 
-            Row(
+            // Прозрачная нижняя панель ввода в форме таблетки
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                IconButton(
-                    onClick = {
-                        showStickerPicker = true
-                        if (stickerSets.isEmpty() && !loadingStickers) {
-                            loadingStickers = true
-                            scope.launch {
-                                stickerSets = client.loadStickerSets()
-                                loadingStickers = false
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            showStickerPicker = true
+                            if (stickerSets.isEmpty() && !loadingStickers) {
+                                loadingStickers = true
+                                scope.launch {
+                                    stickerSets = client.loadStickerSets()
+                                    loadingStickers = false
+                                }
                             }
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEmotions,
+                            contentDescription = "Стикеры",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.EmojiEmotions,
-                        contentDescription = "Стикеры",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
 
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    placeholder = { Text("Сообщение") },
-                    shape = RoundedCornerShape(24.dp),
-                    maxLines = 4,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledIconButton(
-                    onClick = {
-                        val textToSend = inputText
-                        val replyId = replyTo?.id
-                        inputText = ""
-                        replyTo = null
-                        scope.launch {
-                            client.sendTextMessage(chatId, textToSend, replyId)
-                        }
-                    },
-                    enabled = inputText.isNotBlank()
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Отправить")
+                    // Значок файла: 1 нажатие = проводник, 2 нажатия = галерея фото
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = { filePickerLauncher.launch(arrayOf("*/*")) },
+                                    onDoubleTap = { galleryPickerLauncher.launch("image/*") }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AttachFile,
+                            contentDescription = "Файл (1×) или Фото (2×)",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = inputText,
+                        onValueChange = { inputText = it },
+                        placeholder = { Text("Сообщение") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
+                        ),
+                        maxLines = 4,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    FilledIconButton(
+                        onClick = {
+                            val textToSend = inputText
+                            val replyId = replyTo?.id
+                            inputText = ""
+                            replyTo = null
+                            scope.launch {
+                                client.sendTextMessage(chatId, textToSend, replyId)
+                            }
+                        },
+                        enabled = inputText.isNotBlank()
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Отправить")
+                    }
                 }
             }
         }
@@ -403,7 +480,7 @@ fun ChatDetailScreen(
         }
     }
 
-    // Бесконечная панель стикеров
+    // Бесконечная панель стикеров БЕЗ фона на стикерах
     if (showStickerPicker) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var selectedSetIndex by remember { mutableIntStateOf(0) }
@@ -476,9 +553,8 @@ fun ChatDetailScreen(
                                     }
                                 } else null
                             }
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            // Без фона — просто картинка стикера
+                            Box(
                                 modifier = Modifier
                                     .size(76.dp)
                                     .clickable {
@@ -486,24 +562,23 @@ fun ChatDetailScreen(
                                         scope.launch {
                                             client.sendSticker(chatId, st)
                                         }
-                                    }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (bmp != null) {
-                                        Image(
-                                            bitmap = bmp!!,
-                                            contentDescription = st.emoji,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(6.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = st.emoji,
-                                            style = MaterialTheme.typography.headlineMedium
-                                        )
-                                    }
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp!!,
+                                        contentDescription = st.emoji,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(4.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = st.emoji,
+                                        style = MaterialTheme.typography.headlineMedium
+                                    )
                                 }
                             }
                         }
@@ -523,16 +598,14 @@ private fun MessageBubble(
     onReply: () -> Unit
 ) {
     val alignment = if (message.isOutgoing) Alignment.End else Alignment.Start
+    // Прозрачные таблетки без чёрных плашек и размытия
     val bubbleColor = if (message.isOutgoing) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
     }
-    val textColor = if (message.isOutgoing) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+    val textColor = MaterialTheme.colorScheme.onSurface
 
     val photoBmp by produceState<ImageBitmap?>(initialValue = null, key1 = photoPath) {
         value = if (!photoPath.isNullOrBlank()) {
@@ -556,6 +629,7 @@ private fun MessageBubble(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = alignment
     ) {
+        // Стикеры без фона
         if (message.stickerFileId != null || message.stickerEmoji != null) {
             Column(
                 horizontalAlignment = alignment,
@@ -566,7 +640,7 @@ private fun MessageBubble(
                         bitmap = stickerBmp!!,
                         contentDescription = message.stickerEmoji ?: "Стикер",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(140.dp)
+                        modifier = Modifier.size(144.dp)
                     )
                 } else {
                     Text(
@@ -585,16 +659,12 @@ private fun MessageBubble(
 
         Surface(
             onClick = onReply,
-            shape = RoundedCornerShape(
-                topStart = 20.dp,
-                topEnd = 20.dp,
-                bottomStart = if (message.isOutgoing) 20.dp else 6.dp,
-                bottomEnd = if (message.isOutgoing) 6.dp else 20.dp
-            ),
+            shape = RoundedCornerShape(28.dp),
             color = bubbleColor,
+            border = BorderStroke(1.dp, borderColor),
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 if (!message.isOutgoing && message.senderName.isNotBlank()) {
                     Text(
                         text = message.senderName,
@@ -613,7 +683,7 @@ private fun MessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 140.dp, max = 260.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .clickable { onPhotoClick(photoPath) }
                         )
                     } else {
@@ -621,8 +691,7 @@ private fun MessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(150.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(textColor.copy(alpha = 0.08f)),
+                                .clip(RoundedCornerShape(18.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
@@ -649,6 +718,27 @@ private fun MessageBubble(
                 )
             }
         }
+    }
+}
+
+private suspend fun copyUriToCache(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    try {
+        var fileName = "file_${System.currentTimeMillis()}"
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameIdx >= 0 && cursor.moveToFirst()) {
+                fileName = cursor.getString(nameIdx) ?: fileName
+            }
+        }
+        val outFile = File(context.cacheDir, fileName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            outFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+        outFile.absolutePath
+    } catch (_: Exception) {
+        null
     }
 }
 
