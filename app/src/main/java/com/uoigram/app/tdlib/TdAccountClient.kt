@@ -62,8 +62,7 @@ data class TdStickerItem(
     val fileId: Int,
     val thumbnailFileId: Int?,
     val emoji: String,
-    val width: Int,
-    val height: Int
+    val format: TdApi.StickerFormat
 )
 
 data class TdStickerSetSummary(
@@ -368,11 +367,15 @@ class TdAccountClient(
         return res is TdApi.Message
     }
 
-    suspend fun sendSticker(chatId: Long, stickerFileId: Int, width: Int, height: Int): Boolean {
+    suspend fun sendSticker(chatId: Long, item: TdStickerItem): Boolean {
+        val inputSticker = TdApi.InputSticker().apply {
+            this.sticker = TdApi.InputFileId(item.fileId)
+            this.format = item.format
+            this.emojis = item.emoji
+        }
         val content = TdApi.InputMessageSticker().apply {
-            this.sticker = TdApi.InputFileId(stickerFileId)
-            this.width = width
-            this.height = height
+            this.sticker = inputSticker
+            this.emoji = item.emoji
         }
         val fn = TdApi.SendMessage().apply {
             this.chatId = chatId
@@ -418,8 +421,7 @@ class TdAccountClient(
             fileId = st.sticker.id,
             thumbnailFileId = thumbFile?.id ?: if (st.format is TdApi.StickerFormatWebp) st.sticker.id else null,
             emoji = st.emoji ?: "✨",
-            width = st.width,
-            height = st.height
+            format = st.format ?: TdApi.StickerFormatWebp()
         )
     }
 

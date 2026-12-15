@@ -127,11 +127,9 @@ fun ChatDetailScreen(
                         }
                     }
                 }
-                is TdApi.UpdateChatPinnedMessage -> {
+                is TdApi.UpdateMessageIsPinned -> {
                     if (update.chatId == chatId) {
-                        pinnedMessage = if (update.pinnedMessageId != 0L) {
-                            client.getPinnedMessage(chatId)
-                        } else null
+                        pinnedMessage = client.getPinnedMessage(chatId)
                     }
                 }
             }
@@ -486,7 +484,7 @@ fun ChatDetailScreen(
                                     .clickable {
                                         showStickerPicker = false
                                         scope.launch {
-                                            client.sendSticker(chatId, st.fileId, st.width, st.height)
+                                            client.sendSticker(chatId, st)
                                         }
                                     }
                             ) {
