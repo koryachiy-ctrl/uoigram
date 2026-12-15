@@ -90,6 +90,8 @@ fun HomeHubScreen(
     botBindings: List<BotBinding>,
     specialChat: SpecialChatConfig?,
     tdlibVersion: String,
+    isOnline: Boolean,
+    onToggleOnline: (Boolean) -> Unit,
     onOpenBotChat: (accountId: String, chatId: Long) -> Unit,
     onOpenAllChats: () -> Unit,
     onOpenSpecialChat: (accountId: String, chatId: Long) -> Unit,
@@ -120,7 +122,21 @@ fun HomeHubScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = {},
+                title = {
+                    Surface(
+                        onClick = { onToggleOnline(!isOnline) },
+                        shape = RoundedCornerShape(50),
+                        color = if (isOnline) Color(0xFF43A047).copy(alpha = 0.22f)
+                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                    ) {
+                        Text(
+                            text = if (isOnline) "● В сети" else "○ Не в сети",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isOnline) Color(0xFF66BB6A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Настройки")

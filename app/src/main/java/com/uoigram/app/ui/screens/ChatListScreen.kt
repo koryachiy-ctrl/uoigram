@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,9 +59,11 @@ import com.uoigram.app.data.AccountMeta
 import com.uoigram.app.tdlib.TdChatSummary
 import com.uoigram.app.ui.components.AvatarView
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val CHAT_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 private enum class ChatListFilter(val label: String) {
     ALL("Все"),
@@ -173,11 +174,14 @@ fun ChatListScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 96.dp)
                     ) {
-                        items(filtered, key = { it.id }) { chat ->
+                        items(
+                            items = filtered,
+                            key = { it.id },
+                            contentType = { "chat_row" }
+                        ) { chat ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .animateItem()
                                     .clickable { onOpenChat(chat.id) }
                                     .padding(horizontal = 14.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -436,6 +440,7 @@ private fun PillMenuItem(
 }
 
 private fun formatChatTime(unixSeconds: Int): String {
-    val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-    return sdf.format(Date(unixSeconds.toLong() * 1000L))
+    return Instant.ofEpochSecond(unixSeconds.toLong())
+        .atZone(ZoneId.systemDefault())
+        .format(CHAT_TIME_FMT)
 }

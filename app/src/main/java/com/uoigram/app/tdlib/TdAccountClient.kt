@@ -102,6 +102,9 @@ class TdAccountClient(
     private val _tdlibVersion = MutableStateFlow("1.8")
     val tdlibVersion: StateFlow<String> = _tdlibVersion.asStateFlow()
 
+    private val _isOnline = MutableStateFlow(false)
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
     private val _updates = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 128)
     val updates: SharedFlow<TdApi.Object> = _updates.asSharedFlow()
 
@@ -239,6 +242,7 @@ class TdAccountClient(
                 _authError.value = null
                 _authState.value = TdAuthState.Ready
                 scope.launch {
+                    setOnline(false)
                     fetchMe()
                     loadChats()
                 }
@@ -347,16 +351,22 @@ class TdAccountClient(
         return null
     }
 
+    suspend fun setOnline(online: Boolean) {
+        _isOnline.value = online
+        sendSuspend(TdApi.SetOption("online", TdApi.OptionValueBoolean(online)))
+    }
+
     suspend fun getChatHistory(
         chatId: Long,
         fromMessageId: Long = 0L,
+        offset: Int = 0,
         limit: Int = 50,
         onlyLocal: Boolean = false
     ): List<TdMessageItem> {
         val fn = TdApi.GetChatHistory().apply {
             this.chatId = chatId
             this.fromMessageId = fromMessageId
-            this.offset = 0
+            this.offset = offset
             this.limit = limit
             this.onlyLocal = onlyLocal
         }
@@ -430,12 +440,15 @@ class TdAccountClient(
         return res is TdApi.Message
     }
 
-    suspend fun sendPhotoFile(chatId: Long, localPath: String): Boolean {
+    suspend fun sendPhotoFile(chatId: Long, localPath: String, caption: String = ""): Boolean {
         val inputPhoto = TdApi.InputPhoto().apply {
             this.photo = TdApi.InputFileLocal(localPath)
         }
         val content = TdApi.InputMessagePhoto().apply {
             this.photo = inputPhoto
+            if (caption.isNotBlank()) {
+                this.caption = TdApi.FormattedText(caption.trim(), null)
+            }
         }
         val fn = TdApi.SendMessage().apply {
             this.chatId = chatId

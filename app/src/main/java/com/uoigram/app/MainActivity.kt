@@ -16,6 +16,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -72,6 +74,8 @@ private fun UoigramNavRoot(app: UoigramApp) {
     val authError by activeClient.authError.collectAsState()
     val chats by activeClient.chats.collectAsState()
     val tdlibVersion by activeClient.tdlibVersion.collectAsState()
+    val isOnline by activeClient.isOnline.collectAsState()
+    val rootScope = rememberCoroutineScope()
 
     var editingApiManually by remember { mutableStateOf(false) }
 
@@ -132,6 +136,10 @@ private fun UoigramNavRoot(app: UoigramApp) {
                 botBindings = botBindings,
                 specialChat = specialChat,
                 tdlibVersion = tdlibVersion,
+                isOnline = isOnline,
+                onToggleOnline = { online ->
+                    rootScope.launch { activeClient.setOnline(online) }
+                },
                 onOpenBotChat = { accId, chatId ->
                     if (accId != activeAccountId) {
                         manager.switchAccount(accId)

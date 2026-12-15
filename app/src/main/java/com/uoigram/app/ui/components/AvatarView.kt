@@ -1,6 +1,5 @@
 package com.uoigram.app.ui.components
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,20 +15,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 
 @Composable
 fun AvatarView(
@@ -39,15 +36,14 @@ fun AvatarView(
     isBot: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = avatarPath) {
-        value = if (!avatarPath.isNullOrBlank()) {
-            withContext(Dispatchers.IO) {
-                val file = File(avatarPath)
-                if (file.exists()) {
-                    BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-                } else null
-            }
-        } else null
+    var bitmap by remember(avatarPath) {
+        mutableStateOf(if (!avatarPath.isNullOrBlank()) BitmapCache.get(avatarPath, 2) else null)
+    }
+
+    LaunchedEffect(avatarPath) {
+        if (bitmap == null && !avatarPath.isNullOrBlank()) {
+            bitmap = BitmapCache.load(avatarPath, 2)
+        }
     }
 
     Box(
@@ -68,7 +64,7 @@ fun AvatarView(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: ""
+            val initial = remember(title) { title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "" }
             if (isBot && initial.isBlank()) {
                 Icon(
                     imageVector = Icons.Rounded.SmartToy,
