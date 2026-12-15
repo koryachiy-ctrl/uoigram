@@ -375,8 +375,11 @@ class TdAccountClient(
     }
 
     suspend fun sendPhotoFile(chatId: Long, localPath: String): Boolean {
-        val content = TdApi.InputMessagePhoto().apply {
+        val inputPhoto = TdApi.InputPhoto().apply {
             this.photo = TdApi.InputFileLocal(localPath)
+        }
+        val content = TdApi.InputMessagePhoto().apply {
+            this.photo = inputPhoto
         }
         val fn = TdApi.SendMessage().apply {
             this.chatId = chatId
@@ -387,8 +390,11 @@ class TdAccountClient(
     }
 
     suspend fun sendDocumentFile(chatId: Long, localPath: String): Boolean {
-        val content = TdApi.InputMessageDocument().apply {
+        val inputDoc = TdApi.InputDocument().apply {
             this.document = TdApi.InputFileLocal(localPath)
+        }
+        val content = TdApi.InputMessageDocument().apply {
+            this.document = inputDoc
         }
         val fn = TdApi.SendMessage().apply {
             this.chatId = chatId
