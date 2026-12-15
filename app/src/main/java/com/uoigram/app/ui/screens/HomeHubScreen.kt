@@ -209,13 +209,15 @@ fun HomeHubScreen(
                     }
                 )
 
-                // Жёлтый кружок Избранное / Особенный чат
+                // Жёлтый кружок Избранное / Особенный чат (чуть выше остальных)
                 QuickCircleButton(
                     icon = Icons.Rounded.Star,
                     contentDescription = "Избранное",
                     containerColor = Color(0xFFFFD54F),
                     contentColor = Color(0xFF3E2723),
-                    modifier = Modifier.offset { IntOffset(c2x.value.roundToInt(), c2y.value.roundToInt()) },
+                    modifier = Modifier
+                        .offset { IntOffset(c2x.value.roundToInt(), c2y.value.roundToInt()) }
+                        .offset(y = (-14).dp),
                     onClick = {
                         if (specialChat != null) {
                             onOpenSpecialChat(specialChat.accountId, specialChat.chatId)

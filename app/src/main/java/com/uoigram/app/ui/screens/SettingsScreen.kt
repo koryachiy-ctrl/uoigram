@@ -1,7 +1,9 @@
 package com.uoigram.app.ui.screens
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,9 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -63,6 +68,16 @@ import com.uoigram.app.ui.components.BotWithAccountAvatar
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+private val ACCENT_PRESETS = listOf(
+    0xFF6750A4L,
+    0xFF1E88E5L,
+    0xFF00897BL,
+    0xFF43A047L,
+    0xFFF9A825L,
+    0xFFE53935L,
+    0xFFD81B60L
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -74,9 +89,11 @@ fun SettingsScreen(
     specialChat: SpecialChatConfig?,
     themeMode: ThemeMode,
     dynamicColor: Boolean,
+    accentColor: Long,
     onBack: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onAccentColorChange: (Long) -> Unit,
     onSwitchAccount: (String) -> Unit,
     onAddAccount: () -> Unit,
     onEditApi: () -> Unit,
@@ -109,7 +126,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Тема оформления
+            // 1. Тема оформления и выбор цвета
             item {
                 ElevatedCard(
                     shape = RoundedCornerShape(24.dp),
@@ -144,19 +161,61 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Цвет акцента",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(ACCENT_PRESETS) { colorHex ->
+                                val selected = accentColor == colorHex
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(colorHex),
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .then(
+                                            if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            else Modifier
+                                        )
+                                        .clickable { onAccentColorChange(colorHex) }
+                                ) {
+                                    if (selected) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Material You (динамические цвета)",
+                                text = "Material You (обои системы)",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Switch(
                                 checked = dynamicColor,
-                                onCheckedChange = onDynamicColorChange
+                                onCheckedChange = { enabled ->
+                                    if (enabled) onAccentColorChange(0L)
+                                    onDynamicColorChange(enabled)
+                                }
                             )
                         }
                     }

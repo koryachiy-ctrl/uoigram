@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.uoigram.app.data.ThemeMode
 
@@ -59,6 +60,7 @@ private val DarkFallback = darkColorScheme(
 fun UoigramTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = true,
+    accentColor: Long = 0L,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -68,12 +70,35 @@ fun UoigramTheme(
     }
 
     val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+    val baseScheme = when {
+        dynamicColor && accentColor == 0L && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkFallback
         else -> LightFallback
+    }
+
+    val colorScheme = if (accentColor != 0L) {
+        val seed = Color(accentColor)
+        if (darkTheme) {
+            baseScheme.copy(
+                primary = lerp(seed, Color.White, 0.28f),
+                onPrimary = Color(0xFF101218),
+                primaryContainer = lerp(seed, Color.Black, 0.45f),
+                onPrimaryContainer = Color.White,
+                secondaryContainer = lerp(seed, Color(0xFF2A2D38), 0.65f)
+            )
+        } else {
+            baseScheme.copy(
+                primary = seed,
+                onPrimary = Color.White,
+                primaryContainer = lerp(seed, Color.White, 0.78f),
+                onPrimaryContainer = Color(0xFF11131A),
+                secondaryContainer = lerp(seed, Color.White, 0.85f)
+            )
+        }
+    } else {
+        baseScheme
     }
 
     MaterialTheme(

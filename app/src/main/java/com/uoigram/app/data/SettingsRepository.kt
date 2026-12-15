@@ -49,6 +49,9 @@ class SettingsRepository(context: Context) {
     private val _dynamicColor = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, true))
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
+    private val _accentColor = MutableStateFlow(prefs.getLong(KEY_ACCENT_COLOR, 0L))
+    val accentColor: StateFlow<Long> = _accentColor.asStateFlow()
+
     private val _accountIds = MutableStateFlow(loadAccountIds())
     val accountIds: StateFlow<List<String>> = _accountIds.asStateFlow()
 
@@ -115,6 +118,14 @@ class SettingsRepository(context: Context) {
     fun setDynamicColor(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
         _dynamicColor.value = enabled
+    }
+
+    fun setAccentColor(colorArgb: Long) {
+        prefs.edit().putLong(KEY_ACCENT_COLOR, colorArgb).apply()
+        _accentColor.value = colorArgb
+        if (colorArgb != 0L && _dynamicColor.value) {
+            setDynamicColor(false)
+        }
     }
 
     private fun loadThemeMode(): ThemeMode {
@@ -299,6 +310,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_LEGACY_API_HASH = "api_hash"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_ACCOUNT_IDS = "account_ids"
         private const val KEY_ACTIVE_ACCOUNT = "active_account_id"
         private const val KEY_ACCOUNT_METAS = "account_metas"

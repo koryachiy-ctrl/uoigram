@@ -39,7 +39,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by app.settingsRepository.themeMode.collectAsState()
             val dynamicColor by app.settingsRepository.dynamicColor.collectAsState()
-            UoigramTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
+            val accentColor by app.settingsRepository.accentColor.collectAsState()
+            UoigramTheme(
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
+                accentColor = accentColor
+            ) {
                 UoigramNavRoot(app)
             }
         }
@@ -55,6 +60,7 @@ private fun UoigramNavRoot(app: UoigramApp) {
     val apiHash by settings.apiHash.collectAsState()
     val themeMode by settings.themeMode.collectAsState()
     val dynamicColor by settings.dynamicColor.collectAsState()
+    val accentColor by settings.accentColor.collectAsState()
     val activeAccountId by settings.activeAccountId.collectAsState()
     val accountIds by settings.accountIds.collectAsState()
     val accountMetas by settings.accountMetas.collectAsState()
@@ -194,9 +200,11 @@ private fun UoigramNavRoot(app: UoigramApp) {
                 specialChat = specialChat,
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
+                accentColor = accentColor,
                 onBack = { navController.popBackStack() },
                 onThemeModeChange = { settings.setThemeMode(it) },
                 onDynamicColorChange = { settings.setDynamicColor(it) },
+                onAccentColorChange = { settings.setAccentColor(it) },
                 onSwitchAccount = { accId ->
                     manager.switchAccount(accId)
                 },

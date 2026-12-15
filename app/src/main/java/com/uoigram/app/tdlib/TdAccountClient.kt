@@ -96,12 +96,16 @@ class TdAccountClient(
     private val _filePaths = MutableStateFlow<Map<Int, String>>(emptyMap())
     val filePaths: StateFlow<Map<Int, String>> = _filePaths.asStateFlow()
 
+    private val _readOutboxMap = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    val readOutboxMap: StateFlow<Map<Long, Long>> = _readOutboxMap.asStateFlow()
+
     private val _updates = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 128)
     val updates: SharedFlow<TdApi.Object> = _updates.asSharedFlow()
 
     private val usersMap = ConcurrentHashMap<Long, TdApi.User>()
     private val chatsMap = ConcurrentHashMap<Long, TdApi.Chat>()
     private val filePathsMap = ConcurrentHashMap<Int, String>()
+    private val outboxReadIds = ConcurrentHashMap<Long, Long>()
 
     @Synchronized
     fun start(apiId: Int, apiHash: String) {
@@ -140,6 +144,8 @@ class TdAccountClient(
             }
             is TdApi.UpdateNewChat -> {
                 chatsMap[obj.chat.id] = obj.chat
+                outboxReadIds[obj.chat.id] = obj.chat.lastReadOutboxMessageId
+                _readOutboxMap.value = outboxReadIds.toMap()
                 trackAndDownloadFile(obj.chat.photo?.small)
                 refreshChatListSnapshot()
             }
@@ -160,6 +166,10 @@ class TdAccountClient(
                     it.unreadCount = obj.unreadCount
                     refreshChatListSnapshot()
                 }
+            }
+            is TdApi.UpdateChatReadOutbox -> {
+                outboxReadIds[obj.chatId] = obj.lastReadOutboxMessageId
+                _readOutboxMap.value = outboxReadIds.toMap()
             }
             is TdApi.UpdateFile -> {
                 val file = obj.file
@@ -303,10 +313,12 @@ class TdAccountClient(
                     val chatObj = sendSuspend(TdApi.GetChat(chatId))
                     if (chatObj is TdApi.Chat) {
                         chatsMap[chatObj.id] = chatObj
+                        outboxReadIds[chatObj.id] = chatObj.lastReadOutboxMessageId
                         trackAndDownloadFile(chatObj.photo?.small)
                     }
                 }
             }
+            _readOutboxMap.value = outboxReadIds.toMap()
             refreshChatListSnapshot()
         }
     }
@@ -386,7 +398,16 @@ class TdAccountClient(
             this.inputMessageContent = content
         }
         val res = sendSuspend(fn)
-        return res is TdApi.Message
+        if (res is TdApi.Message) {
+            val photoContent = res.content as? TdApi.MessagePhoto
+            val fileId = photoContent?.photo?.sizes?.lastOrNull()?.photo?.id
+            if (fileId != null && fileId != 0) {
+                filePathsMap[fileId] = localPath
+                _filePaths.value = filePathsMap.toMap()
+            }
+            return true
+        }
+        return false
     }
 
     suspend fun sendDocumentFile(chatId: Long, localPath: String): Boolean {

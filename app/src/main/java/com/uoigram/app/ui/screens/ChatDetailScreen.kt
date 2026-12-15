@@ -41,7 +41,10 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +61,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -108,6 +112,9 @@ fun ChatDetailScreen(
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<TdMessageItem>() }
     val filePaths by client.filePaths.collectAsState()
+    val readOutboxMap by client.readOutboxMap.collectAsState()
+    val lastReadOutboxId = readOutboxMap[chatId] ?: 0L
+
     val chatSummary = remember(chatId) { client.getChatSummary(chatId) }
     val chatTitle = chatSummary?.title ?: client.getChatTitle(chatId)
 
@@ -118,10 +125,10 @@ fun ChatDetailScreen(
     var showStickerPicker by remember { mutableStateOf(false) }
     var stickerSets by remember { mutableStateOf<List<TdStickerSetSummary>>(emptyList()) }
     var loadingStickers by remember { mutableStateOf(false) }
+    var isPhotoAttachMode by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
 
-    // 1 нажатие: проводник (любой файл)
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -135,7 +142,6 @@ fun ChatDetailScreen(
         }
     }
 
-    // 2 нажатия: галерея (фотография)
     val galleryPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -187,9 +193,15 @@ fun ChatDetailScreen(
         }
     }
 
+    val messageLookup = remember(messages.size) { messages.associateBy { it.id } }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent
+                ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AvatarView(
@@ -230,12 +242,11 @@ fun ChatDetailScreen(
                 .padding(innerPadding)
                 .imePadding()
         ) {
-            // Закреплённое сообщение — прозрачная таблетка без размытия
             pinnedMessage?.let { pinned ->
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 4.dp)
@@ -308,8 +319,12 @@ fun ChatDetailScreen(
                     items(messages, key = { it.id }) { msg ->
                         val photoPath = msg.photoFileId?.let { filePaths[it] }
                         val stickerPath = msg.stickerFileId?.let { filePaths[it] }
+                        val replyTarget = msg.replyToMessageId?.let { messageLookup[it] }
+                        val isRead = msg.isOutgoing && lastReadOutboxId >= msg.id && msg.id != 0L
                         MessageBubble(
                             message = msg,
+                            replyTarget = replyTarget,
+                            isRead = isRead,
                             photoPath = photoPath,
                             stickerPath = stickerPath,
                             onPhotoClick = { path -> fullscreenPhotoPath = path },
@@ -322,8 +337,8 @@ fun ChatDetailScreen(
             if (replyTo != null) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -347,7 +362,7 @@ fun ChatDetailScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = replyTo!!.text.ifBlank { "Медиа" },
+                                text = replyTo!!.text.ifBlank { "📷 Фото" },
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -363,8 +378,8 @@ fun ChatDetailScreen(
             // Прозрачная нижняя панель ввода в форме таблетки
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -394,24 +409,36 @@ fun ChatDetailScreen(
                         )
                     }
 
-                    // Значок файла: 1 нажатие = проводник, 2 нажатия = галерея фото
-                    Box(
+                    // Скрепка (1× = проводник, 2× = заменяет кнопку на Фото для галереи)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isPhotoAttachMode) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        else Color.Transparent,
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .pointerInput(Unit) {
+                            .pointerInput(isPhotoAttachMode) {
                                 detectTapGestures(
-                                    onTap = { filePickerLauncher.launch(arrayOf("*/*")) },
-                                    onDoubleTap = { galleryPickerLauncher.launch("image/*") }
+                                    onTap = {
+                                        if (isPhotoAttachMode) {
+                                            galleryPickerLauncher.launch("image/*")
+                                        } else {
+                                            filePickerLauncher.launch(arrayOf("*/*"))
+                                        }
+                                    },
+                                    onDoubleTap = {
+                                        isPhotoAttachMode = !isPhotoAttachMode
+                                    }
                                 )
-                            },
-                        contentAlignment = Alignment.Center
+                            }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AttachFile,
-                            contentDescription = "Файл (1×) или Фото (2×)",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPhotoAttachMode) Icons.Rounded.Image else Icons.Rounded.AttachFile,
+                                contentDescription = if (isPhotoAttachMode) "Галерея (2× — скрепка)" else "Файл (2× — фото)",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -490,7 +517,7 @@ fun ChatDetailScreen(
         }
     }
 
-    // Бесконечная панель стикеров БЕЗ фона на стикерах
+    // Бесконечная панель стикеров БЕЗ фона
     if (showStickerPicker) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var selectedSetIndex by remember { mutableIntStateOf(0) }
@@ -563,7 +590,6 @@ fun ChatDetailScreen(
                                     }
                                 } else null
                             }
-                            // Без фона — просто картинка стикера
                             Box(
                                 modifier = Modifier
                                     .size(76.dp)
@@ -602,19 +628,25 @@ fun ChatDetailScreen(
 @Composable
 private fun MessageBubble(
     message: TdMessageItem,
+    replyTarget: TdMessageItem?,
+    isRead: Boolean,
     photoPath: String?,
     stickerPath: String?,
     onPhotoClick: (String) -> Unit,
     onReply: () -> Unit
 ) {
     val alignment = if (message.isOutgoing) Alignment.End else Alignment.Start
-    // Прозрачные таблетки без чёрных плашек и размытия
+    // Выраженная форма пилюли (таблетки) с прозрачным фоном без чёрных плашек
     val bubbleColor = if (message.isOutgoing) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
     }
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+    val borderColor = if (message.isOutgoing) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+    }
     val textColor = MaterialTheme.colorScheme.onSurface
 
     val photoBmp by produceState<ImageBitmap?>(initialValue = null, key1 = photoPath) {
@@ -658,30 +690,68 @@ private fun MessageBubble(
                         style = MaterialTheme.typography.displayLarge
                     )
                 }
-                Text(
-                    text = formatMsgTime(message.timestamp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = formatMsgTime(message.timestamp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (message.isOutgoing) {
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Icon(
+                            imageVector = if (isRead) Icons.Rounded.DoneAll else Icons.Rounded.Done,
+                            contentDescription = if (isRead) "Прочитано" else "Отправлено",
+                            tint = if (isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             }
             return
         }
 
         Surface(
             onClick = onReply,
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(32.dp),
             color = bubbleColor,
             border = BorderStroke(1.dp, borderColor),
-            modifier = Modifier.widthIn(max = 310.dp)
+            modifier = Modifier.widthIn(min = 84.dp, max = 310.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                // Ответ сверху сообщения, на которое отвечаешь
+                if (message.replyToMessageId != null && message.replyToMessageId != 0L) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                            Text(
+                                text = replyTarget?.senderName?.ifBlank { "Ответ" } ?: "Ответ",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = replyTarget?.text?.ifBlank { "📷 Фото" } ?: "Сообщение",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = textColor.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 if (!message.isOutgoing && message.senderName.isNotBlank()) {
                     Text(
                         text = message.senderName,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                 }
 
                 if (message.photoFileId != null) {
@@ -693,7 +763,7 @@ private fun MessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 140.dp, max = 260.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(22.dp))
                                 .clickable { onPhotoClick(photoPath) }
                         )
                     } else {
@@ -701,7 +771,7 @@ private fun MessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(150.dp)
-                                .clip(RoundedCornerShape(18.dp)),
+                                .clip(RoundedCornerShape(22.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
@@ -720,12 +790,25 @@ private fun MessageBubble(
                     )
                 }
 
-                Text(
-                    text = formatMsgTime(message.timestamp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor.copy(alpha = 0.65f),
-                    modifier = Modifier.align(Alignment.End)
-                )
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = formatMsgTime(message.timestamp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = 0.65f)
+                    )
+                    if (message.isOutgoing) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (isRead) Icons.Rounded.DoneAll else Icons.Rounded.Done,
+                            contentDescription = if (isRead) "Прочитано" else "Отправлено",
+                            tint = if (isRead) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.6f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
         }
     }
