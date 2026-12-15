@@ -345,7 +345,6 @@ class TdAccountClient(
         }
         val fn = TdApi.SendMessage().apply {
             this.chatId = chatId
-            this.messageThreadId = 0L
             if (replyToMessageId != null && replyToMessageId != 0L) {
                 this.replyTo = TdApi.InputMessageReplyToMessage().apply {
                     this.messageId = replyToMessageId
@@ -472,7 +471,13 @@ class TdAccountClient(
         @Synchronized
         fun ensureNativeLoaded() {
             if (!nativeLoaded) {
-                System.loadLibrary("tdjson")
+                try {
+                    System.loadLibrary("tdjni")
+                } catch (_: UnsatisfiedLinkError) {
+                    try {
+                        System.loadLibrary("tdjson")
+                    } catch (_: UnsatisfiedLinkError) {}
+                }
                 nativeLoaded = true
             }
         }
