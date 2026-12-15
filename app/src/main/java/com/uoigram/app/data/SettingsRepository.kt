@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class ThemeMode {
+    SYSTEM, LIGHT, DARK
+}
+
 data class AccountMeta(
     val accountId: String,
     val displayName: String,
@@ -33,11 +37,17 @@ data class SpecialChatConfig(
 class SettingsRepository(context: Context) {
     private val prefs = context.getSharedPreferences("uoigram_prefs", Context.MODE_PRIVATE)
 
-    private val _apiId = MutableStateFlow(prefs.getInt(KEY_API_ID, 0))
+    private val _apiId = MutableStateFlow(loadEncryptedApiId())
     val apiId: StateFlow<Int> = _apiId.asStateFlow()
 
-    private val _apiHash = MutableStateFlow(prefs.getString(KEY_API_HASH, "") ?: "")
+    private val _apiHash = MutableStateFlow(loadEncryptedApiHash())
     val apiHash: StateFlow<String> = _apiHash.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(loadThemeMode())
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _dynamicColor = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, true))
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
     private val _accountIds = MutableStateFlow(loadAccountIds())
     val accountIds: StateFlow<List<String>> = _accountIds.asStateFlow()
@@ -60,12 +70,60 @@ class SettingsRepository(context: Context) {
         _apiId.value > 0 && _apiHash.value.isNotBlank()
 
     fun saveApiCredentials(id: Int, hash: String) {
+        val cleanHash = hash.trim()
+        val encId = SecureCrypto.encrypt(id.toString())
+        val encHash = SecureCrypto.encrypt(cleanHash)
         prefs.edit()
-            .putInt(KEY_API_ID, id)
-            .putString(KEY_API_HASH, hash.trim())
+            .putString(KEY_ENC_API_ID, encId)
+            .putString(KEY_ENC_API_HASH, encHash)
+            .remove(KEY_LEGACY_API_ID)
+            .remove(KEY_LEGACY_API_HASH)
             .apply()
         _apiId.value = id
-        _apiHash.value = hash.trim()
+        _apiHash.value = cleanHash
+    }
+
+    private fun loadEncryptedApiId(): Int {
+        val enc = prefs.getString(KEY_ENC_API_ID, null)
+        if (!enc.isNullOrBlank()) {
+            return SecureCrypto.decrypt(enc).toIntOrNull() ?: 0
+        }
+        val legacy = prefs.getInt(KEY_LEGACY_API_ID, 0)
+        if (legacy > 0) {
+            prefs.edit().putString(KEY_ENC_API_ID, SecureCrypto.encrypt(legacy.toString())).remove(KEY_LEGACY_API_ID).apply()
+        }
+        return legacy
+    }
+
+    private fun loadEncryptedApiHash(): String {
+        val enc = prefs.getString(KEY_ENC_API_HASH, null)
+        if (!enc.isNullOrBlank()) {
+            return SecureCrypto.decrypt(enc)
+        }
+        val legacy = prefs.getString(KEY_LEGACY_API_HASH, "") ?: ""
+        if (legacy.isNotBlank()) {
+            prefs.edit().putString(KEY_ENC_API_HASH, SecureCrypto.encrypt(legacy)).remove(KEY_LEGACY_API_HASH).apply()
+        }
+        return legacy
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        _themeMode.value = mode
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+        _dynamicColor.value = enabled
+    }
+
+    private fun loadThemeMode(): ThemeMode {
+        val name = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+        return try {
+            ThemeMode.valueOf(name ?: ThemeMode.SYSTEM.name)
+        } catch (_: Exception) {
+            ThemeMode.SYSTEM
+        }
     }
 
     fun setActiveAccount(accountId: String) {
@@ -86,16 +144,6 @@ class SettingsRepository(context: Context) {
         val newId = "acc_$index"
         saveAccountIds(existing + newId)
         return newId
-    }
-
-    fun removeAccount(accountId: String) {
-        val updated = _accountIds.value.filterNot { it == accountId }.ifEmpty { listOf("acc_1") }
-        saveAccountIds(updated)
-        val metas = _accountMetas.value.toMutableMap().apply { remove(accountId) }
-        saveAccountMetas(metas)
-        if (_activeAccountId.value == accountId) {
-            setActiveAccount(updated.first())
-        }
     }
 
     fun updateAccountMeta(meta: AccountMeta) {
@@ -245,8 +293,12 @@ class SettingsRepository(context: Context) {
     }
 
     companion object {
-        private const val KEY_API_ID = "api_id"
-        private const val KEY_API_HASH = "api_hash"
+        private const val KEY_ENC_API_ID = "enc_api_id"
+        private const val KEY_ENC_API_HASH = "enc_api_hash"
+        private const val KEY_LEGACY_API_ID = "api_id"
+        private const val KEY_LEGACY_API_HASH = "api_hash"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_ACCOUNT_IDS = "account_ids"
         private const val KEY_ACTIVE_ACCOUNT = "active_account_id"
         private const val KEY_ACCOUNT_METAS = "account_metas"

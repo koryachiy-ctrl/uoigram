@@ -33,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +50,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -279,7 +282,8 @@ fun ChatListScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -299,37 +303,47 @@ fun ChatListScreen(
                         Text("Добавить")
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+
                 accountIds.forEach { accId ->
                     val meta = accountMetas[accId]
                     val isCurrent = accId == activeAccountId
-                    ListItem(
-                        modifier = Modifier.clickable {
-                            showAccountSheet = false
-                            onSwitchAccount(accId)
-                        },
-                        leadingContent = {
-                            AvatarView(
-                                title = meta?.displayName ?: accId,
-                                avatarPath = meta?.avatarPath,
-                                size = 42.dp
-                            )
-                        },
-                        headlineContent = {
-                            Text(
-                                text = meta?.displayName ?: "Аккаунт $accId",
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        supportingContent = {
-                            Text(if (isCurrent) "Текущий аккаунт" else "Нажмите для переключения")
-                        },
-                        trailingContent = {
-                            if (isCurrent) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable {
+                                showAccountSheet = false
+                                onSwitchAccount(accId)
                             }
-                        }
-                    )
+                    ) {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                AvatarView(
+                                    title = meta?.displayName ?: accId,
+                                    avatarPath = meta?.avatarPath,
+                                    size = 44.dp
+                                )
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = meta?.displayName ?: "Аккаунт $accId",
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            supportingContent = {
+                                Text(if (isCurrent) "Текущий аккаунт" else "Нажмите для переключения")
+                            },
+                            trailingContent = {
+                                if (isCurrent) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

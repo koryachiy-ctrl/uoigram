@@ -37,7 +37,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as UoigramApp
         setContent {
-            UoigramTheme {
+            val themeMode by app.settingsRepository.themeMode.collectAsState()
+            val dynamicColor by app.settingsRepository.dynamicColor.collectAsState()
+            UoigramTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
                 UoigramNavRoot(app)
             }
         }
@@ -51,6 +53,8 @@ private fun UoigramNavRoot(app: UoigramApp) {
 
     val apiId by settings.apiId.collectAsState()
     val apiHash by settings.apiHash.collectAsState()
+    val themeMode by settings.themeMode.collectAsState()
+    val dynamicColor by settings.dynamicColor.collectAsState()
     val activeAccountId by settings.activeAccountId.collectAsState()
     val accountIds by settings.accountIds.collectAsState()
     val accountMetas by settings.accountMetas.collectAsState()
@@ -184,7 +188,11 @@ private fun UoigramNavRoot(app: UoigramApp) {
                 chats = chats,
                 botBindings = botBindings,
                 specialChat = specialChat,
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
                 onBack = { navController.popBackStack() },
+                onThemeModeChange = { settings.setThemeMode(it) },
+                onDynamicColorChange = { settings.setDynamicColor(it) },
                 onSwitchAccount = { accId ->
                     manager.switchAccount(accId)
                 },

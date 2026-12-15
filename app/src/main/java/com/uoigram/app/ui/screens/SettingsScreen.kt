@@ -16,22 +16,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,11 +49,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.uoigram.app.data.AccountMeta
 import com.uoigram.app.data.BotBinding
 import com.uoigram.app.data.SpecialChatConfig
+import com.uoigram.app.data.ThemeMode
 import com.uoigram.app.tdlib.TdChatSummary
 import com.uoigram.app.ui.components.AvatarView
 import com.uoigram.app.ui.components.BotWithAccountAvatar
@@ -64,7 +72,11 @@ fun SettingsScreen(
     chats: List<TdChatSummary>,
     botBindings: List<BotBinding>,
     specialChat: SpecialChatConfig?,
+    themeMode: ThemeMode,
+    dynamicColor: Boolean,
     onBack: () -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
     onSwitchAccount: (String) -> Unit,
     onAddAccount: () -> Unit,
     onEditApi: () -> Unit,
@@ -97,7 +109,61 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Боты для быстрого входа
+            // 1. Тема оформления
+            item {
+                ElevatedCard(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Тема оформления",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                ThemeMode.SYSTEM to "Системная",
+                                ThemeMode.LIGHT to "Светлая",
+                                ThemeMode.DARK to "Тёмная"
+                            ).forEach { (mode, label) ->
+                                FilterChip(
+                                    selected = themeMode == mode,
+                                    onClick = { onThemeModeChange(mode) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Material You (динамические цвета)",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = dynamicColor,
+                                onCheckedChange = onDynamicColorChange
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Боты для быстрого входа
             item {
                 ElevatedCard(
                     shape = RoundedCornerShape(24.dp),
@@ -135,6 +201,7 @@ fun SettingsScreen(
                             botBindings.forEach { bot ->
                                 val accMeta = accountMetas[bot.accountId]
                                 ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                     leadingContent = {
                                         BotWithAccountAvatar(
                                             botTitle = bot.botTitle,
@@ -166,7 +233,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Особенный чат
+            // 3. Особенный чат
             item {
                 ElevatedCard(
                     shape = RoundedCornerShape(24.dp),
@@ -203,7 +270,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Аккаунты и API
+            // 4. Аккаунты (скруглённые плашки) и зашифрованный API
             item {
                 ElevatedCard(
                     shape = RoundedCornerShape(24.dp),
@@ -212,7 +279,10 @@ fun SettingsScreen(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -228,41 +298,56 @@ fun SettingsScreen(
                                 Text("Добавить")
                             }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+
                         accountIds.forEach { accId ->
                             val meta = accountMetas[accId]
                             val isCurrent = accId == activeAccountId
-                            ListItem(
-                                modifier = Modifier.clickable { onSwitchAccount(accId) },
-                                leadingContent = {
-                                    AvatarView(
-                                        title = meta?.displayName ?: accId,
-                                        avatarPath = meta?.avatarPath,
-                                        size = 40.dp
-                                    )
-                                },
-                                headlineContent = {
-                                    Text(
-                                        text = meta?.displayName ?: "Аккаунт $accId",
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(if (isCurrent) "Активный" else "Нажмите для переключения")
-                                }
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .clickable { onSwitchAccount(accId) }
+                            ) {
+                                ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    leadingContent = {
+                                        AvatarView(
+                                            title = meta?.displayName ?: accId,
+                                            avatarPath = meta?.avatarPath,
+                                            size = 42.dp
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(
+                                            text = meta?.displayName ?: "Аккаунт $accId",
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
+                                    supportingContent = {
+                                        Text(if (isCurrent) "Активный" else "Нажмите для переключения")
+                                    },
+                                    trailingContent = {
+                                        if (isCurrent) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+
                         TextButton(onClick = onEditApi) {
                             Icon(Icons.Rounded.Key, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Изменить API номер и API ключ")
+                            Text("Изменить API (защищено AES-256)")
                         }
                     }
                 }
             }
 
-            // 4. О приложении (Авторы и версия)
+            // 5. О приложении
             item {
                 ElevatedCard(
                     shape = RoundedCornerShape(24.dp),
@@ -274,6 +359,7 @@ fun SettingsScreen(
                         .padding(bottom = 24.dp)
                 ) {
                     ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = {
                             Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },

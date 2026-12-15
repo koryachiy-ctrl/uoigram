@@ -52,7 +52,24 @@ data class TdMessageItem(
     val senderName: String,
     val text: String,
     val timestamp: Int,
-    val replyToMessageId: Long? = null
+    val replyToMessageId: Long? = null,
+    val photoFileId: Int? = null,
+    val stickerFileId: Int? = null,
+    val stickerEmoji: String? = null
+)
+
+data class TdStickerItem(
+    val fileId: Int,
+    val thumbnailFileId: Int?,
+    val emoji: String,
+    val width: Int,
+    val height: Int
+)
+
+data class TdStickerSetSummary(
+    val id: Long,
+    val title: String,
+    val stickers: List<TdStickerItem>
 )
 
 class TdAccountClient(
@@ -75,12 +92,15 @@ class TdAccountClient(
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
 
+    private val _filePaths = MutableStateFlow<Map<Int, String>>(emptyMap())
+    val filePaths: StateFlow<Map<Int, String>> = _filePaths.asStateFlow()
+
     private val _updates = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 128)
     val updates: SharedFlow<TdApi.Object> = _updates.asSharedFlow()
 
     private val usersMap = ConcurrentHashMap<Long, TdApi.User>()
     private val chatsMap = ConcurrentHashMap<Long, TdApi.Chat>()
-    private val filePaths = ConcurrentHashMap<Int, String>()
+    private val filePathsMap = ConcurrentHashMap<Int, String>()
 
     @Synchronized
     fun start(apiId: Int, apiHash: String) {
@@ -110,13 +130,7 @@ class TdAccountClient(
             }
             is TdApi.UpdateUser -> {
                 usersMap[obj.user.id] = obj.user
-                obj.user.profilePhoto?.small?.let { file ->
-                    if (file.local?.isDownloadingCompleted == true && file.local.path.isNotBlank()) {
-                        filePaths[file.id] = file.local.path
-                    } else if (file.id != 0) {
-                        requestFileDownload(file.id)
-                    }
-                }
+                trackAndDownloadFile(obj.user.profilePhoto?.small)
                 if (_me.value?.id == obj.user.id) {
                     _me.value = obj.user
                     syncAccountMeta(obj.user)
@@ -125,13 +139,7 @@ class TdAccountClient(
             }
             is TdApi.UpdateNewChat -> {
                 chatsMap[obj.chat.id] = obj.chat
-                obj.chat.photo?.small?.let { file ->
-                    if (file.local?.isDownloadingCompleted == true && file.local.path.isNotBlank()) {
-                        filePaths[file.id] = file.local.path
-                    } else if (file.id != 0) {
-                        requestFileDownload(file.id)
-                    }
-                }
+                trackAndDownloadFile(obj.chat.photo?.small)
                 refreshChatListSnapshot()
             }
             is TdApi.UpdateChatTitle -> {
@@ -155,7 +163,8 @@ class TdAccountClient(
             is TdApi.UpdateFile -> {
                 val file = obj.file
                 if (file.local?.isDownloadingCompleted == true && file.local.path.isNotBlank()) {
-                    filePaths[file.id] = file.local.path
+                    filePathsMap[file.id] = file.local.path
+                    _filePaths.value = filePathsMap.toMap()
                     _me.value?.let { meUser ->
                         if (meUser.profilePhoto?.small?.id == file.id) {
                             syncAccountMeta(meUser)
@@ -235,7 +244,7 @@ class TdAccountClient(
             .joinToString(" ")
             .ifBlank { user.usernames?.activeUsernames?.firstOrNull() ?: accountId }
         val avatarId = user.profilePhoto?.small?.id ?: 0
-        val avatarPath = filePaths[avatarId] ?: user.profilePhoto?.small?.local?.path?.ifBlank { null }
+        val avatarPath = filePathsMap[avatarId] ?: user.profilePhoto?.small?.local?.path?.ifBlank { null }
         settings.updateAccountMeta(
             AccountMeta(
                 accountId = accountId,
@@ -251,13 +260,7 @@ class TdAccountClient(
         if (res is TdApi.User) {
             usersMap[res.id] = res
             _me.value = res
-            res.profilePhoto?.small?.let { file ->
-                if (file.local?.isDownloadingCompleted == true && file.local.path.isNotBlank()) {
-                    filePaths[file.id] = file.local.path
-                } else if (file.id != 0) {
-                    requestFileDownload(file.id)
-                }
-            }
+            trackAndDownloadFile(res.profilePhoto?.small)
             syncAccountMeta(res)
         }
     }
@@ -299,6 +302,7 @@ class TdAccountClient(
                     val chatObj = sendSuspend(TdApi.GetChat(chatId))
                     if (chatObj is TdApi.Chat) {
                         chatsMap[chatObj.id] = chatObj
+                        trackAndDownloadFile(chatObj.photo?.small)
                     }
                 }
             }
@@ -338,6 +342,14 @@ class TdAccountClient(
         return emptyList()
     }
 
+    suspend fun getPinnedMessage(chatId: Long): TdMessageItem? {
+        val fn = TdApi.GetChatPinnedMessage().apply {
+            this.chatId = chatId
+        }
+        val res = sendSuspend(fn)
+        return if (res is TdApi.Message) toMessageItem(res) else null
+    }
+
     suspend fun sendTextMessage(chatId: Long, text: String, replyToMessageId: Long? = null): Boolean {
         if (text.isBlank()) return false
         val content = TdApi.InputMessageText().apply {
@@ -356,8 +368,59 @@ class TdAccountClient(
         return res is TdApi.Message
     }
 
-    suspend fun logOut() {
-        sendSuspend(TdApi.LogOut())
+    suspend fun sendSticker(chatId: Long, stickerFileId: Int, width: Int, height: Int): Boolean {
+        val content = TdApi.InputMessageSticker().apply {
+            this.sticker = TdApi.InputFileId(stickerFileId)
+            this.width = width
+            this.height = height
+        }
+        val fn = TdApi.SendMessage().apply {
+            this.chatId = chatId
+            this.inputMessageContent = content
+        }
+        val res = sendSuspend(fn)
+        return res is TdApi.Message
+    }
+
+    suspend fun loadStickerSets(): List<TdStickerSetSummary> {
+        val result = mutableListOf<TdStickerSetSummary>()
+
+        // Недавние стикеры
+        val recentRes = sendSuspend(TdApi.GetRecentStickers(false))
+        if (recentRes is TdApi.Stickers && recentRes.stickers.isNotEmpty()) {
+            val items = recentRes.stickers.map { st -> toStickerItem(st) }
+            result.add(TdStickerSetSummary(id = -1L, title = "Недавние", stickers = items))
+        }
+
+        // Все установленные наборы стикеров (без ограничений)
+        val setsRes = sendSuspend(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular()))
+        if (setsRes is TdApi.StickerSets) {
+            setsRes.sets.forEach { info ->
+                val fullSet = sendSuspend(TdApi.GetStickerSet().apply { setId = info.id })
+                if (fullSet is TdApi.StickerSet) {
+                    val items = fullSet.stickers.map { st -> toStickerItem(st) }
+                    if (items.isNotEmpty()) {
+                        result.add(TdStickerSetSummary(id = fullSet.id, title = fullSet.title, stickers = items))
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun toStickerItem(st: TdApi.Sticker): TdStickerItem {
+        val thumbFile = st.thumbnail?.file
+        trackAndDownloadFile(thumbFile)
+        if (st.format is TdApi.StickerFormatWebp) {
+            trackAndDownloadFile(st.sticker)
+        }
+        return TdStickerItem(
+            fileId = st.sticker.id,
+            thumbnailFileId = thumbFile?.id ?: if (st.format is TdApi.StickerFormatWebp) st.sticker.id else null,
+            emoji = st.emoji ?: "✨",
+            width = st.width,
+            height = st.height
+        )
     }
 
     fun getChatTitle(chatId: Long): String {
@@ -379,6 +442,29 @@ class TdAccountClient(
             else -> ""
         }
         val replyId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId
+
+        var photoFileId: Int? = null
+        var stickerFileId: Int? = null
+        var stickerEmoji: String? = null
+
+        when (val c = msg.content) {
+            is TdApi.MessagePhoto -> {
+                val bestPhoto = c.photo?.sizes?.lastOrNull()?.photo
+                if (bestPhoto != null) {
+                    photoFileId = bestPhoto.id
+                    trackAndDownloadFile(bestPhoto, priority = 32)
+                }
+            }
+            is TdApi.MessageSticker -> {
+                stickerEmoji = c.sticker?.emoji
+                val preview = c.sticker?.thumbnail?.file ?: c.sticker?.sticker
+                if (preview != null) {
+                    stickerFileId = preview.id
+                    trackAndDownloadFile(preview, priority = 16)
+                }
+            }
+        }
+
         return TdMessageItem(
             id = msg.id,
             chatId = msg.chatId,
@@ -386,17 +472,17 @@ class TdAccountClient(
             senderName = sender,
             text = extractMessageText(msg.content),
             timestamp = msg.date,
-            replyToMessageId = replyId
+            replyToMessageId = replyId,
+            photoFileId = photoFileId,
+            stickerFileId = stickerFileId,
+            stickerEmoji = stickerEmoji
         )
     }
 
     private fun extractMessageText(content: TdApi.MessageContent?): String {
         return when (content) {
             is TdApi.MessageText -> content.text?.text ?: ""
-            is TdApi.MessagePhoto -> {
-                val cap = content.caption?.text.orEmpty()
-                if (cap.isNotBlank()) "📷 $cap" else "📷 Фотография"
-            }
+            is TdApi.MessagePhoto -> content.caption?.text.orEmpty()
             is TdApi.MessageVideo -> {
                 val cap = content.caption?.text.orEmpty()
                 if (cap.isNotBlank()) "🎬 $cap" else "🎬 Видео"
@@ -418,9 +504,17 @@ class TdAccountClient(
         }
     }
 
-    private fun requestFileDownload(fileId: Int) {
-        scope.launch {
-            sendSuspend(TdApi.DownloadFile(fileId, 1, 0, 0, false))
+    private fun trackAndDownloadFile(file: TdApi.File?, priority: Int = 4) {
+        if (file == null || file.id == 0) return
+        if (file.local?.isDownloadingCompleted == true && file.local.path.isNotBlank()) {
+            if (!filePathsMap.containsKey(file.id)) {
+                filePathsMap[file.id] = file.local.path
+                _filePaths.value = filePathsMap.toMap()
+            }
+        } else {
+            scope.launch {
+                sendSuspend(TdApi.DownloadFile(file.id, priority, 0, 0, false))
+            }
         }
     }
 
@@ -438,11 +532,11 @@ class TdAccountClient(
         val isBot = user?.type is TdApi.UserTypeBot
         val username = user?.usernames?.activeUsernames?.firstOrNull()
         val avatarId = chat.photo?.small?.id ?: 0
-        val avatarPath = filePaths[avatarId] ?: chat.photo?.small?.local?.path?.ifBlank { null }
+        val avatarPath = filePathsMap[avatarId] ?: chat.photo?.small?.local?.path?.ifBlank { null }
         return TdChatSummary(
             id = chat.id,
             title = chat.title.ifBlank { "Без названия" },
-            lastMessageText = extractMessageText(chat.lastMessage?.content),
+            lastMessageText = extractMessageText(chat.lastMessage?.content).ifBlank { "📷 Фотография" },
             lastMessageTimestamp = chat.lastMessage?.date ?: 0,
             unreadCount = chat.unreadCount,
             avatarPath = avatarPath,
