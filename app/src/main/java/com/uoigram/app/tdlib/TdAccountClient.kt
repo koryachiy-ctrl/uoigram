@@ -370,8 +370,6 @@ class TdAccountClient(
     suspend fun sendSticker(chatId: Long, item: TdStickerItem): Boolean {
         val inputSticker = TdApi.InputSticker().apply {
             this.sticker = TdApi.InputFileId(item.fileId)
-            this.format = item.format
-            this.emojis = item.emoji
         }
         val content = TdApi.InputMessageSticker().apply {
             this.sticker = inputSticker
