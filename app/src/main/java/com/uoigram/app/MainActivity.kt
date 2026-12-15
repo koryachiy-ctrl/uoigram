@@ -71,6 +71,7 @@ private fun UoigramNavRoot(app: UoigramApp) {
     val authState by activeClient.authState.collectAsState()
     val authError by activeClient.authError.collectAsState()
     val chats by activeClient.chats.collectAsState()
+    val tdlibVersion by activeClient.tdlibVersion.collectAsState()
 
     var editingApiManually by remember { mutableStateOf(false) }
 
@@ -128,9 +129,9 @@ private fun UoigramNavRoot(app: UoigramApp) {
             HomeHubScreen(
                 activeAccount = accountMetas[activeAccountId],
                 accountMetas = accountMetas,
-                chats = chats,
                 botBindings = botBindings,
                 specialChat = specialChat,
+                tdlibVersion = tdlibVersion,
                 onOpenBotChat = { accId, chatId ->
                     if (accId != activeAccountId) {
                         manager.switchAccount(accId)
@@ -144,9 +145,6 @@ private fun UoigramNavRoot(app: UoigramApp) {
                     if (accId != activeAccountId) {
                         manager.switchAccount(accId)
                     }
-                    navController.navigate("chat/$chatId")
-                },
-                onOpenChat = { chatId ->
                     navController.navigate("chat/$chatId")
                 },
                 onOpenSettings = {

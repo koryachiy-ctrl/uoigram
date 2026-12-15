@@ -99,6 +99,9 @@ class TdAccountClient(
     private val _readOutboxMap = MutableStateFlow<Map<Long, Long>>(emptyMap())
     val readOutboxMap: StateFlow<Map<Long, Long>> = _readOutboxMap.asStateFlow()
 
+    private val _tdlibVersion = MutableStateFlow("1.8")
+    val tdlibVersion: StateFlow<String> = _tdlibVersion.asStateFlow()
+
     private val _updates = MutableSharedFlow<TdApi.Object>(extraBufferCapacity = 128)
     val updates: SharedFlow<TdApi.Object> = _updates.asSharedFlow()
 
@@ -267,6 +270,10 @@ class TdAccountClient(
     }
 
     private suspend fun fetchMe() {
+        val ver = sendSuspend(TdApi.GetOption("version"))
+        if (ver is TdApi.OptionValueString && ver.value.isNotBlank()) {
+            _tdlibVersion.value = ver.value
+        }
         val res = sendSuspend(TdApi.GetMe())
         if (res is TdApi.User) {
             usersMap[res.id] = res
@@ -367,6 +374,43 @@ class TdAccountClient(
         val res = sendSuspend(fn)
         return if (res is TdApi.Message) toMessageItem(res) else null
     }
+
+    suspend fun editTextMessage(chatId: Long, messageId: Long, newText: String): Boolean {
+        if (newText.isBlank()) return false
+        val content = TdApi.InputMessageText().apply {
+            this.text = TdApi.FormattedText(newText.trim(), null)
+        }
+        val fn = TdApi.EditMessageText().apply {
+            this.chatId = chatId
+            this.messageId = messageId
+            this.inputMessageContent = content
+        }
+        val res = sendSuspend(fn)
+        return res is TdApi.Message
+    }
+
+    suspend fun deleteMessages(chatId: Long, messageIds: LongArray, revokeForAll: Boolean): Boolean {
+        val fn = TdApi.DeleteMessages().apply {
+            this.chatId = chatId
+            this.messageIds = messageIds
+            this.revoke = revokeForAll
+        }
+        val res = sendSuspend(fn)
+        return res is TdApi.Ok
+    }
+
+    suspend fun pinMessage(chatId: Long, messageId: Long): Boolean {
+        val fn = TdApi.PinChatMessage().apply {
+            this.chatId = chatId
+            this.messageId = messageId
+            this.disableNotification = false
+            this.onlyForSelf = false
+        }
+        val res = sendSuspend(fn)
+        return res is TdApi.Ok
+    }
+
+    fun extractContentText(content: TdApi.MessageContent?): String = extractMessageText(content)
 
     suspend fun sendTextMessage(chatId: Long, text: String, replyToMessageId: Long? = null): Boolean {
         if (text.isBlank()) return false

@@ -6,8 +6,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -19,10 +20,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -33,8 +34,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,97 +46,80 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.uoigram.app.data.AccountMeta
 import com.uoigram.app.data.BotBinding
 import com.uoigram.app.data.SpecialChatConfig
-import com.uoigram.app.tdlib.TdChatSummary
 import com.uoigram.app.tdlib.TelegramManager
 import com.uoigram.app.ui.components.AvatarView
 import com.uoigram.app.ui.components.BotWithAccountAvatar
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.random.Random
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeHubScreen(
     activeAccount: AccountMeta?,
     accountMetas: Map<String, AccountMeta>,
-    chats: List<TdChatSummary>,
     botBindings: List<BotBinding>,
     specialChat: SpecialChatConfig?,
+    tdlibVersion: String,
     onOpenBotChat: (accountId: String, chatId: Long) -> Unit,
     onOpenAllChats: () -> Unit,
     onOpenSpecialChat: (accountId: String, chatId: Long) -> Unit,
-    onOpenChat: (chatId: Long) -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     val greeting = remember { TelegramManager.getMoscowGreeting() }
     val enabledBots = remember(botBindings) { botBindings.filter { it.enabled } }
     var showBotsSheet by remember { mutableStateOf(false) }
 
-    // Плавное появление текста и аватарки
-    val textAlpha = remember { Animatable(0f) }
-    val textScale = remember { Animatable(0.92f) }
-
-    // Рандомные стартовые смещения для 3 кружков
-    val randomStarts = remember {
-        listOf(
-            Pair(Random.nextInt(-320, -140).toFloat(), Random.nextInt(-180, 180).toFloat()),
-            Pair(Random.nextInt(-120, 120).toFloat(), Random.nextInt(160, 340).toFloat()),
-            Pair(Random.nextInt(140, 320).toFloat(), Random.nextInt(-180, 180).toFloat())
-        )
-    }
-    val c1x = remember { Animatable(randomStarts[0].first) }
-    val c1y = remember { Animatable(randomStarts[0].second) }
-    val c2x = remember { Animatable(randomStarts[1].first) }
-    val c2y = remember { Animatable(randomStarts[1].second) }
-    val c3x = remember { Animatable(randomStarts[2].first) }
-    val c3y = remember { Animatable(randomStarts[2].second) }
-
+    // Плавное появление аватарки и приветствия
+    val contentAlpha = remember { Animatable(0f) }
+    val contentScale = remember { Animatable(0.92f) }
     LaunchedEffect(Unit) {
-        launch { textAlpha.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
-        launch { textScale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow)) }
-        val sp = spring<Float>(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow)
-        launch { c1x.animateTo(0f, sp) }
-        launch { c1y.animateTo(0f, sp) }
-        launch { c2x.animateTo(0f, sp) }
-        launch { c2y.animateTo(0f, sp) }
-        launch { c3x.animateTo(0f, sp) }
-        launch { c3y.animateTo(0f, sp) }
+        launch { contentAlpha.animateTo(1f, tween(500, easing = FastOutSlowInEasing)) }
+        launch { contentScale.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) }
     }
 
-    val nowSeconds = remember(chats) { (System.currentTimeMillis() / 1000L).toInt() }
-    val lastHourChats = remember(chats, nowSeconds) {
-        val recent = chats.filter { it.lastMessageTimestamp > 0 && (nowSeconds - it.lastMessageTimestamp) <= 3600 }
-        recent.ifEmpty { chats.take(6) }
-    }
+    // Угол поворота нижнего полукруглого колеса (в градусах)
+    val wheelAngle = remember { Animatable(0f) }
+    var dragTarget by remember { mutableFloatStateOf(0f) }
+
+    val wheelBgColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+    val density = LocalDensity.current
+    val radiusPx = with(density) { 155.dp.toPx() }
 
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = {},
                 actions = {
                     IconButton(onClick = onOpenSettings) {
@@ -147,28 +129,27 @@ fun HomeHubScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Большая аватарка и текст приветствия по середине
+            // Центр: большая аватарка и приветствие (как на рисунке жёлтым)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(textAlpha.value)
-                    .scale(textScale.value)
-                    .padding(top = 4.dp, bottom = 22.dp)
+                    .align(Alignment.Center)
+                    .offset(y = (-68).dp)
+                    .padding(horizontal = 24.dp)
+                    .alpha(contentAlpha.value)
+                    .scale(contentScale.value)
             ) {
                 AvatarView(
                     title = activeAccount?.displayName ?: "uoigram",
                     avatarPath = activeAccount?.avatarPath,
-                    size = 92.dp
+                    size = 104.dp
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = greeting,
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
@@ -176,6 +157,7 @@ fun HomeHubScreen(
                     textAlign = TextAlign.Center
                 )
                 if (activeAccount != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = activeAccount.displayName,
                         style = MaterialTheme.typography.titleMedium,
@@ -185,20 +167,70 @@ fun HomeHubScreen(
                 }
             }
 
-            // 3 кружка без названий снизу: слева Боты, по центру жёлтое Избранное, справа Обычные чаты
-            Row(
+            // Нижнее полукруглое колесо, которое можно вертеть
+            Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(230.dp)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, dragAmount ->
+                                dragTarget = (dragTarget + dragAmount * 0.28f).coerceIn(-65f, 65f)
+                                scope.launch {
+                                    wheelAngle.snapTo(dragTarget)
+                                }
+                            },
+                            onDragEnd = {
+                                val snapped = when {
+                                    dragTarget < -22f -> -46f
+                                    dragTarget > 22f -> 46f
+                                    else -> 0f
+                                }
+                                dragTarget = snapped
+                                scope.launch {
+                                    wheelAngle.animateTo(
+                                        snapped,
+                                        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                                    )
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.BottomCenter
             ) {
-                QuickCircleButton(
+                // Полукруглый фон колеса
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                ) {
+                    drawCircle(
+                        color = wheelBgColor,
+                        radius = size.width * 0.58f,
+                        center = Offset(size.width / 2f, size.height + size.width * 0.14f)
+                    )
+                }
+
+                // 3 кнопки на колесе: Боты (-46°), Жёлтая звезда (0°), Чаты (+46°)
+                val baseAngles = listOf(-46f, 0f, 46f)
+                val currentAngle = wheelAngle.value
+
+                // Кнопка 1: Боты
+                val a1Rad = ((baseAngles[0] + currentAngle - 90f) * PI / 180.0)
+                val x1 = (radiusPx * cos(a1Rad)).roundToInt()
+                val y1 = (radiusPx * sin(a1Rad)).roundToInt() + with(density) { 40.dp.toPx() }.roundToInt()
+                val s1 = if (kotlin.math.abs(baseAngles[0] + currentAngle) < 20f) 1.14f else 0.92f
+
+                WheelCircleButton(
                     icon = Icons.Rounded.SmartToy,
                     contentDescription = "Боты",
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.offset { IntOffset(c1x.value.roundToInt(), c1y.value.roundToInt()) },
+                    scaleFactor = s1,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset { IntOffset(x1, y1) },
                     onClick = {
                         if (enabledBots.size == 1) {
                             val b = enabledBots.first()
@@ -209,15 +241,21 @@ fun HomeHubScreen(
                     }
                 )
 
-                // Жёлтый кружок Избранное / Особенный чат (чуть выше остальных)
-                QuickCircleButton(
+                // Кнопка 2: Жёлтая звезда (Избранное)
+                val a2Rad = ((baseAngles[1] + currentAngle - 90f) * PI / 180.0)
+                val x2 = (radiusPx * cos(a2Rad)).roundToInt()
+                val y2 = (radiusPx * sin(a2Rad)).roundToInt() + with(density) { 40.dp.toPx() }.roundToInt()
+                val s2 = if (kotlin.math.abs(baseAngles[1] + currentAngle) < 20f) 1.14f else 0.92f
+
+                WheelCircleButton(
                     icon = Icons.Rounded.Star,
                     contentDescription = "Избранное",
                     containerColor = Color(0xFFFFD54F),
                     contentColor = Color(0xFF3E2723),
+                    scaleFactor = s2,
                     modifier = Modifier
-                        .offset { IntOffset(c2x.value.roundToInt(), c2y.value.roundToInt()) }
-                        .offset(y = (-14).dp),
+                        .align(Alignment.BottomCenter)
+                        .offset { IntOffset(x2, y2) },
                     onClick = {
                         if (specialChat != null) {
                             onOpenSpecialChat(specialChat.accountId, specialChat.chatId)
@@ -227,142 +265,35 @@ fun HomeHubScreen(
                     }
                 )
 
-                QuickCircleButton(
+                // Кнопка 3: Обычные чаты
+                val a3Rad = ((baseAngles[2] + currentAngle - 90f) * PI / 180.0)
+                val x3 = (radiusPx * cos(a3Rad)).roundToInt()
+                val y3 = (radiusPx * sin(a3Rad)).roundToInt() + with(density) { 40.dp.toPx() }.roundToInt()
+                val s3 = if (kotlin.math.abs(baseAngles[2] + currentAngle) < 20f) 1.14f else 0.92f
+
+                WheelCircleButton(
                     icon = Icons.Rounded.Person,
                     contentDescription = "Обычные чаты",
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.offset { IntOffset(c3x.value.roundToInt(), c3y.value.roundToInt()) },
+                    scaleFactor = s3,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset { IntOffset(x3, y3) },
                     onClick = onOpenAllChats
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Большая плашка: кто писал за последний час (ТГК / Группа / Личный чат + жёлтая подсветка избранного)
-            ElevatedCard(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
+            // Правый нижний угол: версия настоящего Telegram (TDLib)
+            Text(
+                text = "TDLib $tdlibVersion",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 16.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "Писали за последний час",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    if (lastHourChats.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Пока нет новых сообщений",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(lastHourChats, key = { it.id }) { chat ->
-                                val isFavorite = specialChat?.chatId == chat.id
-                                val chatTypeLabel = when {
-                                    chat.isChannel -> "ТГК"
-                                    chat.isGroup -> "Группа"
-                                    chat.isBot -> "Бот"
-                                    else -> "Личный чат"
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(22.dp),
-                                    color = if (isFavorite) {
-                                        Color(0xFFFFD54F).copy(alpha = 0.28f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
-                                    },
-                                    border = if (isFavorite) {
-                                        BorderStroke(1.5.dp, Color(0xFFFBC02D))
-                                    } else null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .clickable { onOpenChat(chat.id) }
-                                ) {
-                                    ListItem(
-                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                        leadingContent = {
-                                            AvatarView(
-                                                title = chat.title,
-                                                avatarPath = chat.avatarPath,
-                                                size = 44.dp,
-                                                isBot = chat.isBot
-                                            )
-                                        },
-                                        headlineContent = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = chat.title,
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                                Surface(
-                                                    shape = RoundedCornerShape(50),
-                                                    color = if (isFavorite) Color(0xFFFFD54F)
-                                                    else MaterialTheme.colorScheme.secondaryContainer
-                                                ) {
-                                                    Text(
-                                                        text = chatTypeLabel,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isFavorite) Color(0xFF3E2723)
-                                                        else MaterialTheme.colorScheme.onSecondaryContainer,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        supportingContent = {
-                                            Text(
-                                                text = chat.lastMessageText,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        trailingContent = {
-                                            if (chat.lastMessageTimestamp > 0) {
-                                                Text(
-                                                    text = formatTimeShort(chat.lastMessageTimestamp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 14.dp, bottom = 10.dp)
+            )
         }
     }
 
@@ -467,33 +398,33 @@ fun HomeHubScreen(
 }
 
 @Composable
-private fun QuickCircleButton(
+private fun WheelCircleButton(
     icon: ImageVector,
     contentDescription: String,
     containerColor: Color,
     contentColor: Color,
+    scaleFactor: Float,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
+    val animatedScale by animateFloatAsState(
+        targetValue = if (isPressed) scaleFactor * 0.88f else scaleFactor,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "circleScale"
+        label = "wheelButtonScale"
     )
 
     Surface(
         shape = CircleShape,
         color = containerColor,
-        tonalElevation = 6.dp,
         shadowElevation = 6.dp,
         modifier = modifier
-            .size(82.dp)
-            .scale(scale)
+            .size(72.dp)
+            .scale(animatedScale)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -506,13 +437,8 @@ private fun QuickCircleButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = contentColor,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(32.dp)
             )
         }
     }
-}
-
-private fun formatTimeShort(unixSeconds: Int): String {
-    val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-    return sdf.format(Date(unixSeconds.toLong() * 1000L))
 }
