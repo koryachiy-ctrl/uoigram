@@ -12,7 +12,7 @@ android {
         applicationId = "com.uoigram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0.0 beta"
 
         ndk {
@@ -20,9 +20,19 @@ android {
         }
     }
 
+    signingConfigs {
+        create("uoigramKey") {
+            storeFile = file("uoigram.keystore")
+            storePassword = "uoigram123"
+            keyAlias = "uoigram"
+            keyPassword = "uoigram123"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("uoigramKey")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -30,6 +40,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("uoigramKey")
         }
     }
 

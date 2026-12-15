@@ -1,7 +1,13 @@
 package com.uoigram.app.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,18 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
-import androidx.compose.material.icons.rounded.Chat
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,9 +46,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uoigram.app.data.AccountMeta
 import com.uoigram.app.data.BotBinding
@@ -107,74 +114,79 @@ fun HomeHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "Быстрый вход",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "Быстрый вход",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
 
-            // Способ 1: Боты
-            QuickWayCard(
-                title = "Боты",
-                subtitle = when {
-                    enabledBots.isEmpty() -> "Настройте ботов в настройках"
-                    enabledBots.size == 1 -> "Открыть: ${enabledBots.first().botTitle}"
-                    else -> "Доступно ботов: ${enabledBots.size} • открыть плашку"
-                },
-                icon = Icons.Rounded.SmartToy,
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                onClick = {
-                    when {
-                        enabledBots.size == 1 -> {
-                            val b = enabledBots.first()
-                            onOpenBotChat(b.accountId, b.chatId)
+                Spacer(modifier = Modifier.height(28.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Кружок 1: Боты
+                    QuickCircleItem(
+                        label = "Боты",
+                        sublabel = if (enabledBots.isNotEmpty()) "${enabledBots.size}" else null,
+                        icon = Icons.Rounded.SmartToy,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = {
+                            if (enabledBots.size == 1) {
+                                val b = enabledBots.first()
+                                onOpenBotChat(b.accountId, b.chatId)
+                            } else {
+                                showBotsSheet = true
+                            }
                         }
-                        else -> showBotsSheet = true
-                    }
+                    )
+
+                    // Кружок 2: Обычные чаты (иконка человека)
+                    QuickCircleItem(
+                        label = "Чаты",
+                        sublabel = null,
+                        icon = Icons.Rounded.Person,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onOpenAllChats
+                    )
+
+                    // Кружок 3: Особенный чат (иконка звезды)
+                    QuickCircleItem(
+                        label = specialChat?.title ?: "Особенный",
+                        sublabel = null,
+                        icon = Icons.Rounded.Star,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = {
+                            if (specialChat != null) {
+                                onOpenSpecialChat(specialChat.accountId, specialChat.chatId)
+                            } else {
+                                onOpenSettings()
+                            }
+                        }
+                    )
                 }
-            )
-
-            // Способ 2: Обычные чаты
-            QuickWayCard(
-                title = "Обычные чаты",
-                subtitle = "Все переписки, группы и каналы в 1 нажатие",
-                icon = Icons.Rounded.Chat,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                onClick = onOpenAllChats
-            )
-
-            // Способ 3: Особенный чат (личный чат из настроек)
-            QuickWayCard(
-                title = specialChat?.title ?: "Особенный чат",
-                subtitle = if (specialChat != null) {
-                    "Личный быстрый чат • настроен"
-                } else {
-                    "Выберите личный чат в настройках"
-                },
-                icon = Icons.Rounded.Favorite,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = {
-                    if (specialChat != null) {
-                        onOpenSpecialChat(specialChat.accountId, specialChat.chatId)
-                    } else {
-                        onOpenSettings()
-                    }
-                }
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
+            }
 
             Text(
                 text = "uoigram 1.0.0 beta",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -278,59 +290,69 @@ fun HomeHubScreen(
 }
 
 @Composable
-private fun QuickWayCard(
-    title: String,
-    subtitle: String,
+private fun QuickCircleItem(
+    label: String,
+    sublabel: String?,
     icon: ImageVector,
     containerColor: Color,
     contentColor: Color,
     onClick: () -> Unit
 ) {
-    ElevatedCard(
-        onClick = onClick,
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
         ),
-        modifier = Modifier.fillMaxWidth()
+        label = "circleScale"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .scale(scale)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 6.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 22.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = CircleShape,
+            color = containerColor,
+            tonalElevation = 4.dp,
+            shadowElevation = 4.dp,
+            modifier = Modifier.size(86.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = contentColor.copy(alpha = 0.12f),
-                modifier = Modifier.size(52.dp)
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = null,
+                    contentDescription = label,
                     tint = contentColor,
-                    modifier = Modifier.padding(13.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentColor.copy(alpha = 0.8f)
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = contentColor.copy(alpha = 0.7f)
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+
+        if (sublabel != null) {
+            Text(
+                text = sublabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }

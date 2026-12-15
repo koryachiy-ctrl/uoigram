@@ -4,6 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,8 +91,29 @@ private fun UoigramNavRoot(app: UoigramApp) {
     }
 
     val navController = rememberNavController()
+    val animDuration = 320
 
-    NavHost(navController = navController, startDestination = "hub") {
+    NavHost(
+        navController = navController,
+        startDestination = "hub",
+        enterTransition = {
+            fadeIn(tween(animDuration, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(tween(animDuration, easing = FastOutSlowInEasing)) { it / 6 } +
+                scaleIn(initialScale = 0.96f, animationSpec = tween(animDuration, easing = FastOutSlowInEasing))
+        },
+        exitTransition = {
+            fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 8 }
+        },
+        popEnterTransition = {
+            fadeIn(tween(animDuration, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(tween(animDuration, easing = FastOutSlowInEasing)) { -it / 6 }
+        },
+        popExitTransition = {
+            fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 6 }
+        }
+    ) {
         composable("hub") {
             HomeHubScreen(
                 activeAccount = accountMetas[activeAccountId],
@@ -116,10 +144,22 @@ private fun UoigramNavRoot(app: UoigramApp) {
         composable("chats") {
             ChatListScreen(
                 chats = chats,
+                activeAccountId = activeAccountId,
+                accountIds = accountIds,
+                accountMetas = accountMetas,
                 onBack = { navController.popBackStack() },
                 onRefresh = { activeClient.loadChats() },
                 onOpenChat = { chatId ->
                     navController.navigate("chat/$chatId")
+                },
+                onSwitchAccount = { accId ->
+                    manager.switchAccount(accId)
+                },
+                onAddAccount = {
+                    manager.addNewAccount()
+                },
+                onOpenSettings = {
+                    navController.navigate("settings")
                 }
             )
         }
