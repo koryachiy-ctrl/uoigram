@@ -87,6 +87,9 @@ class TdAccountClient(
     private val _me = MutableStateFlow<TdApi.User?>(null)
     val me: StateFlow<TdApi.User?> = _me.asStateFlow()
 
+    private val _myBio = MutableStateFlow("")
+    val myBio: StateFlow<String> = _myBio.asStateFlow()
+
     private val _chats = MutableStateFlow<List<TdChatSummary>>(emptyList())
     val chats: StateFlow<List<TdChatSummary>> = _chats.asStateFlow()
 
@@ -147,6 +150,11 @@ class TdAccountClient(
                     syncAccountMeta(obj.user)
                 }
                 refreshChatListSnapshot()
+            }
+            is TdApi.UpdateUserFullInfo -> {
+                if (_me.value?.id == obj.userId) {
+                    _myBio.value = obj.userFullInfo.bio?.text ?: ""
+                }
             }
             is TdApi.UpdateNewChat -> {
                 chatsMap[obj.chat.id] = obj.chat
@@ -284,7 +292,21 @@ class TdAccountClient(
             _me.value = res
             trackAndDownloadFile(res.profilePhoto?.small)
             syncAccountMeta(res)
+            val full = sendSuspend(TdApi.GetUserFullInfo(res.id))
+            if (full is TdApi.UserFullInfo) {
+                _myBio.value = full.bio?.text ?: ""
+            }
         }
+    }
+
+    suspend fun updateMyBio(bio: String): Boolean {
+        val clean = bio.trim()
+        val res = sendSuspend(TdApi.SetBio(clean))
+        if (res is TdApi.Ok) {
+            _myBio.value = clean
+            return true
+        }
+        return false
     }
 
     suspend fun sendPhoneNumber(phone: String) {

@@ -75,6 +75,8 @@ private fun UoigramNavRoot(app: UoigramApp) {
     val chats by activeClient.chats.collectAsState()
     val tdlibVersion by activeClient.tdlibVersion.collectAsState()
     val isOnline by activeClient.isOnline.collectAsState()
+    val meUser by activeClient.me.collectAsState()
+    val myBio by activeClient.myBio.collectAsState()
     val rootScope = rememberCoroutineScope()
 
     var editingApiManually by remember { mutableStateOf(false) }
@@ -132,6 +134,8 @@ private fun UoigramNavRoot(app: UoigramApp) {
         composable("hub") {
             HomeHubScreen(
                 activeAccount = accountMetas[activeAccountId],
+                meUser = meUser,
+                myBio = myBio,
                 accountMetas = accountMetas,
                 botBindings = botBindings,
                 specialChat = specialChat,
@@ -139,6 +143,9 @@ private fun UoigramNavRoot(app: UoigramApp) {
                 isOnline = isOnline,
                 onToggleOnline = { online ->
                     rootScope.launch { activeClient.setOnline(online) }
+                },
+                onUpdateBio = { newBio ->
+                    rootScope.launch { activeClient.updateMyBio(newBio) }
                 },
                 onOpenBotChat = { accId, chatId ->
                     if (accId != activeAccountId) {

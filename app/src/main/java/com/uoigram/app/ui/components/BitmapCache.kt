@@ -6,12 +6,14 @@ import android.graphics.Matrix
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.uoigram.app.nativebridge.NativeEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 object BitmapCache {
-    private val maxKb = (Runtime.getRuntime().maxMemory() / 1024L / 6L).toInt().coerceIn(16 * 1024, 96 * 1024)
+    // Используем расширенный лимит памяти (largeHeap до 256 МБ) для плавных 60 FPS
+    private val maxKb = (Runtime.getRuntime().maxMemory() / 1024L / 3L).toInt().coerceIn(32 * 1024, 256 * 1024)
 
     private val cache = object : LruCache<String, ImageBitmap>(maxKb) {
         override fun sizeOf(key: String, value: ImageBitmap): Int {
@@ -49,8 +51,11 @@ object BitmapCache {
     fun rotateAndSaveToCache(sourcePath: String, degrees: Float, cacheDir: File): String? {
         return try {
             val bmp = BitmapFactory.decodeFile(sourcePath) ?: return null
-            val matrix = Matrix().apply { postRotate(degrees) }
-            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            val normDeg = ((degrees.toInt() % 360) + 360) % 360
+            val rotated = NativeEngine.rotateBitmapFast(bmp, normDeg) ?: run {
+                val matrix = Matrix().apply { postRotate(degrees) }
+                Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            }
             val outFile = File(cacheDir, "edited_${System.currentTimeMillis()}.jpg")
             outFile.outputStream().use { out ->
                 rotated.compress(Bitmap.CompressFormat.JPEG, 92, out)
